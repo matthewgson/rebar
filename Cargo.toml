@@ -1,0 +1,18 @@
+[package]
+name = "rebar"
+version = "0.1.0"
+edition = "2024"
+description = "Rebar: a fast, native status bar for macOS, with real Wi-Fi, Bluetooth and sound menus"
+license = "MIT"
+repository = "https://github.com/matthewgson/rebar"
+publish = false
+
+# No dependencies, on purpose. System frameworks are declared by hand in src/ffi.rs.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

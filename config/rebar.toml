@@ -1,0 +1,28 @@
+# Rebar's settings. To change something, copy this file to ~/.config/rebar/rebar.toml, or write only
+# the lines that differ there. Then: rebar reload
+
+# catppuccin-mocha, tokyo-night, gruvbox-material, rose-pine or nord. Quicker: rebar theme nord
+theme = 'catppuccin-mocha'
+
+# Has to be a Nerd Font: the icons are in it.
+font = 'JetBrainsMono Nerd Font'
+
+# As in `man strftime`.
+clock = '%a %d %b %H:%M'
+
+# Islands from left to right, each a list of items. The items are: apple, workspaces, app, mode,
+# media, dropbox, gdrive, onedrive, cpu, ram, net, input, bluetooth, sound, wifi, vpn, battery, clock.
+[layout]
+left = [['apple', 'workspaces', 'app', 'mode']]
+center = [['media']]
+right = [
+  ['dropbox', 'gdrive', 'onedrive'],
+  ['cpu', 'ram', 'net'],
+  ['input', 'bluetooth', 'sound', 'wifi', 'vpn', 'battery'],
+  ['clock'],
+]
+
+# Single colors can differ from the theme: bg, overlay, text, dim, accent, red, peach, yellow,
+# green, teal, mauve, pink.
+# [colors]
+# accent = '#89b4fa'

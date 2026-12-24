@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>app.rebar.Rebar</string>
+  <key>CFBundleName</key><string>Rebar</string>
+  <key>CFBundleExecutable</key><string>rebar</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>0.1.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSAppSleepDisabled</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocationUsageDescription</key><string>macOS only tells apps the names of Wi-Fi networks if they may use your location. Rebar shows the names and does nothing else with it.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>macOS only tells apps the names of Wi-Fi networks if they may use your location. Rebar shows the names and does nothing else with it.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Rebar lists your Bluetooth devices and connects or disconnects them when you click.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Rebar asks System Events to shut down, so open documents can still be saved.</string>
+</dict>
+</plist>

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# What Rebar shows, as a SketchyBar setup: workspaces the way AeroSpace's documentation has it, the
+# rest with short scripts around the cheapest commands. Events instead of polling wherever SketchyBar
+# has one. Left out, in SketchyBar's favor: Bluetooth, VPN, cloud folders and the input source.
+P="$CONFIG_DIR/plugins"
+s() { "$BAR_NAME" "$@"; }
+
+s --bar position=top height=38 y_offset="${BENCH_Y:-0}" color=0xf21e1e2e display=main
+s --default icon.font="JetBrainsMono Nerd Font:Bold:14.0" label.font="JetBrainsMono Nerd Font:Bold:13.0" \
+            icon.color=0xffcdd6f4 label.color=0xffcdd6f4 padding_left=4 padding_right=4
+
+s --add event aerospace_workspace_change
+for sid in 1 2 3 4 5 6 7 8 9; do
+  s --add item space.$sid left --subscribe space.$sid aerospace_workspace_change \
+    --set space.$sid background.color=0xff89b4fa background.corner_radius=5 background.height=20 \
+          background.drawing=off label="$sid" script="$P/aerospace.sh $sid"
+done
+s --add item front_app left --set front_app script="$P/front_app.sh" --subscribe front_app front_app_switched
+
+s --add item clock right   --set clock icon=󰃰 update_freq=10 script="$P/clock.sh" \
+  --add item battery right --set battery icon=󰁹 update_freq=120 script="$P/battery.sh" --subscribe battery system_woke power_source_change \
+  --add item wifi right    --set wifi icon=󰖩 script="$P/wifi.sh" --subscribe wifi wifi_change \
+  --add item volume right  --set volume icon=󰕾 script="$P/volume.sh" --subscribe volume volume_change \
+  --add item net right     --set net icon=󰛳 update_freq=2 script="$P/net.sh" \
+  --add item ram right     --set ram icon=󰍛 update_freq=2 script="$P/ram.sh" \
+  --add item cpu right     --set cpu icon=󰻠 update_freq=2 script="$P/cpu.sh"
+s --update
