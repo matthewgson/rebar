@@ -17,6 +17,8 @@ gone() { ! "$@"; }
 loaded() { launchctl print "$domain/$label"; }
 
 stop_rebar() {
+  # The one from Homebrew too, or there would be two bars.
+  brew services stop rebar >/dev/null 2>&1 || true
   launchctl bootout "$domain/$label" 2>/dev/null || true
   "$rebar" quit >/dev/null 2>&1 || true
   until_ok 5 gone loaded || { echo "Rebar did not stop."; exit 1; }
