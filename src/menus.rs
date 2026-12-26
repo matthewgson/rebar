@@ -79,7 +79,7 @@ pub fn rows(name: Name, s: &State, x: &Extra, h: &History, t: &Theme) -> Option<
         Name::Bluetooth => (bluetooth(s, x, t), 300.0),
         Name::Sound => (sound(&s.audio, t), 290.0),
         Name::Battery => (battery(s, t), 250.0),
-        Name::Clock => (calendar(x.month, t), 264.0),
+        Name::Clock => (calendar(x.month, s.covered, t), 264.0),
         Name::Cpu => (cpu(s, x, h, t), 280.0),
         Name::Ram => (memory(s, x, t), 280.0),
         Name::Net => (network(s, h, t), 280.0),
@@ -310,7 +310,7 @@ fn battery(s: &State, t: &Theme) -> Vec<Row> {
     r
 }
 
-fn calendar(ahead: i32, t: &Theme) -> Vec<Row> {
+fn calendar(ahead: i32, covered: bool, t: &Theme) -> Vec<Row> {
     let m = month(ahead);
     let mut r = vec![Row::Month(m.title)];
     r.push(Row::Days(["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map(|d| (d.into(), t.dim, false)).to_vec()));
@@ -318,6 +318,12 @@ fn calendar(ahead: i32, t: &Theme) -> Vec<Row> {
     r.extend(m.weeks.iter().map(|w| Row::Days(w.iter().map(cell).collect())));
     if ahead != 0 {
         r.push(Row::Item(Item { color: t.dim, ..item("Today", t, Some(Act::Month(-ahead))) }));
+    }
+    if covered {
+        r.push(Row::Line);
+        r.push(Row::Note("The bar covers notifications. macOS".into(), t.dim));
+        r.push(Row::Note("lets Rebar move them if you allow it.".into(), t.dim));
+        r.push(Row::Item(item("Allow Rebar…", t, Some(Act::AllowBanners))));
     }
     r.extend(last("Open Calendar", t, run(&["open", "-a", "Calendar"])));
     r
@@ -458,6 +464,15 @@ mod tests {
         assert!(texts(Name::Bluetooth, &s, &x).contains(&"Does the device show 001234?".to_string()));
         s.bluetooth.access = Access::Unasked;
         assert!(texts(Name::Bluetooth, &s, &x).iter().any(|t| t.starts_with("Allow Rebar")));
+    }
+
+    #[test]
+    fn the_calendar_offers_to_move_banners() {
+        let mut s = crate::state::demo();
+        let offers = |s: &State| texts(Name::Clock, s, &demo()).iter().any(|t| t.starts_with("Allow Rebar"));
+        assert!(!offers(&s));
+        s.covered = true;
+        assert!(offers(&s));
     }
 
     #[test]

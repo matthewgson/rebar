@@ -21,6 +21,7 @@ pub enum Act {
     BluetoothPair(String),
     BluetoothConfirm(bool),
     AllowBluetooth,
+    AllowBanners,
     Mute(Side, bool),
     Device(Side, u32),
     InputSource(String),

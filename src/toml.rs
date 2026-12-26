@@ -6,7 +6,7 @@
 pub enum Value {
     Str(String),
     Num(f64),
-    Bool(#[allow(dead_code)] bool),
+    Bool(bool),
     Arr(Vec<Value>),
     Table(Table),
 }
@@ -52,6 +52,9 @@ impl Table {
 impl Value {
     pub fn str(&self) -> Option<&str> {
         if let Value::Str(s) = self { Some(s) } else { None }
+    }
+    pub fn bool(&self) -> Option<bool> {
+        if let Value::Bool(b) = self { Some(*b) } else { None }
     }
     pub fn arr(&self) -> Option<&[Value]> {
         if let Value::Arr(a) = self { Some(a) } else { None }

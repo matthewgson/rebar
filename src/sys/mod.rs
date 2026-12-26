@@ -2,6 +2,7 @@
 //! arrive as events; nothing here asks on a timer except `stats`.
 
 pub mod audio;
+pub mod banners;
 pub mod bluetooth;
 pub mod input;
 pub mod net;

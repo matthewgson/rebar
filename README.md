@@ -20,6 +20,7 @@ Rebar asks for a permission only when you choose *Allow Rebar…* in a menu:
 |---|---|
 | Location | Wi-Fi works, but macOS hides the names of networks |
 | Bluetooth | no device list |
+| Accessibility (in the clock's menu) | the bar covers the top of notifications |
 
 It sends nothing anywhere. To remove it: `brew services stop rebar && brew uninstall rebar`.
 
@@ -63,9 +64,11 @@ With several displays, each has its own bar with its own workspaces: bright on t
 
 The right side looks the same on every display and fits beside the camera of a 16-inch MacBook Pro. Names are cut short so that they never make it wider; the menus have more room for them. On a smaller display, islands that do not fit there sit to the left of the camera. Over a full-screen app, the bar disappears.
 
+macOS shows notifications where the bar is. If you allow it, Rebar keeps them just below; `banners = false` in the settings turns that off.
+
 ## Settings
 
-`~/.config/rebar/rebar.toml` needs only what differs from [the built-in settings](config/rebar.toml): the theme, colors, font, clock format, and which items go where. Then `rebar reload`.
+`~/.config/rebar/rebar.toml` needs only what differs from [the built-in settings](config/rebar.toml): the theme, colors, font, clock format, whether to move notifications, and which items go where. Then `rebar reload`.
 
 ```sh
 rebar theme            # list the themes

@@ -9,7 +9,7 @@ use crate::menu::{self, Act, Menu};
 use crate::menus::{self, Extra, History};
 use crate::state::{self, Cloud, State};
 use crate::sys::audio::{self, Side};
-use crate::sys::{bluetooth, input, net, power, spaces, stats, wifi};
+use crate::sys::{banners, bluetooth, input, net, power, spaces, stats, wifi};
 use crate::text::Fonts;
 use crate::theme::MOVE;
 use crate::window::{Mouse, ghost, pointer, screens};
@@ -37,6 +37,8 @@ pub enum Topic {
     /// A window of Rebar's no longer gets the keys.
     Keyboard,
     Spaces,
+    /// The window with the notification banners moved, or Rebar may move it now.
+    Banners,
 }
 
 #[derive(Debug)]
@@ -118,8 +120,10 @@ struct App {
     observer: Cf,
     location: Option<Cf>,
     clicks: Option<Cf>,
-    /// Look once more for the cloud apps.
+    /// Look once more for the cloud apps and the banners.
     again: bool,
+    /// macOS's question about moving the banners has been shown.
+    asked: bool,
     demo: bool,
 }
 
@@ -162,6 +166,7 @@ fn observer() -> Cf {
     says!(location, Topic::Wifi);
     says!(unkey, Topic::Keyboard);
     says!(spaces, Topic::Spaces);
+    says!(trust, Topic::Banners);
     extern "C" fn apps(_: Id, _: Id, _: Id, _: Id, _: Id, _: Id) {
         changed(Topic::Apps);
     }
@@ -184,6 +189,7 @@ fn observer() -> Cf {
         (c"sleep:", sleep as *const c_void, v),
         (c"wake:", wake as *const c_void, v),
         (c"spaces:", spaces as *const c_void, v),
+        (c"trust:", trust as *const c_void, v),
         (c"unkey:", unkey as *const c_void, v),
         (c"source:", source as *const c_void, v),
         (c"time:", time as *const c_void, v),
@@ -242,6 +248,7 @@ impl App {
             location: None,
             clicks: None,
             again: false,
+            asked: false,
             demo,
         };
         if demo {
@@ -277,6 +284,7 @@ impl App {
             (c"source:", "com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"),
             (c"media:", "com.spotify.client.PlaybackStateChanged"),
             (c"media:", "com.apple.Music.playerInfo"),
+            (c"trust:", "com.apple.accessibility.api"),
         ] {
             // Delivered at once, though Rebar is never the active app.
             msg!((); all, c"addObserver:selector:name:object:suspensionBehavior:", Id = o, Id = crate::ffi::sel(sel), Id = cfstr(name).id(), Id = NIL, usize = 4);
@@ -293,7 +301,7 @@ impl App {
     }
 
     fn read_all(&mut self) {
-        for t in [Topic::Front, Topic::Apps, Topic::Input, Topic::Audio, Topic::Power, Topic::Wifi, Topic::Net, Topic::Bluetooth] {
+        for t in [Topic::Front, Topic::Apps, Topic::Input, Topic::Audio, Topic::Power, Topic::Wifi, Topic::Net, Topic::Bluetooth, Topic::Banners] {
             self.read(t);
         }
         self.clock();
@@ -333,7 +341,12 @@ impl App {
                     self.extra.busy = None;
                 }
             }
-            Topic::Screens | Topic::Sleep | Topic::Wake | Topic::Keyboard | Topic::Spaces => {}
+            // A hidden copy leaves them to the real one.
+            Topic::Banners if !self.demo && !ghost() => {
+                s.covered = self.config.banners && !banners::allowed();
+                banners::settle(self.config.banners);
+            }
+            Topic::Banners | Topic::Screens | Topic::Sleep | Topic::Wake | Topic::Keyboard | Topic::Spaces => {}
         }
     }
     fn ask_wifi(&self, a: wifi::Ask) {
@@ -354,6 +367,7 @@ impl App {
         self.timers[1].fire_in(Some(EVERY));
         if std::mem::take(&mut self.again) {
             self.read(Topic::Apps);
+            self.read(Topic::Banners);
         }
         if matches!(self.open, Some((Name::Cpu | Name::Ram, _))) {
             self.extra.apps = self.census.take();
@@ -413,6 +427,8 @@ impl App {
     fn handle(&mut self, e: Event) {
         match e {
             Event::Changed(Topic::Screens) => {
+                // macOS makes the window of the banners anew, a little later.
+                self.again = true;
                 let (before, now) = (self.displays.clone(), screens());
                 // Also said when the Dock or the menu bar changes. macOS may have moved the bars even so.
                 if before.iter().eq(now.iter().map(|s| &s.id)) && now.iter().all(|s| self.bars.iter().any(|b| b.screen == *s)) {
@@ -444,6 +460,15 @@ impl App {
                 return;
             }
             Event::Changed(Topic::Spaces) => return self.spaces(),
+            Event::Changed(Topic::Banners) => {
+                let before = self.state.covered;
+                self.read(Topic::Banners);
+                // A new permission may show only a moment after the news of it.
+                self.again |= self.state.covered;
+                if self.state.covered == before {
+                    return;
+                }
+            }
             Event::Changed(Topic::Wake) => {
                 self.read_all();
                 // A display may have come or gone in the meantime.
@@ -472,7 +497,11 @@ impl App {
                 }
             }
             Event::Outside | Event::Blinked => return self.close(),
-            Event::Clock => self.clock(),
+            Event::Clock => {
+                self.clock();
+                // In case a move was missed.
+                self.read(Topic::Banners);
+            }
             Event::Stats => {
                 self.sample();
                 self.spaces();
@@ -860,6 +889,10 @@ impl App {
                 bluetooth::Access::Denied => open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth"),
                 _ => bluetooth::start(self.observer.id(), true),
             },
+            Act::AllowBanners => {
+                // Once it has been answered with no, only System Settings can change it.
+                if std::mem::replace(&mut self.asked, true) { open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") } else { banners::ask() }
+            }
             Act::Mute(side, on) => audio::set_muted(side, on),
             Act::Device(side, id) => audio::choose(side, id),
             Act::InputSource(id) => input::select(&id),
@@ -909,6 +942,9 @@ impl App {
             ["quit"] => {
                 self.close();
                 self.bars.clear();
+                // Putting the banners back is a move too, which may not bring them down again.
+                self.config.banners = false;
+                self.read(Topic::Banners);
                 // After the answer has gone out.
                 std::thread::spawn(|| {
                     std::thread::sleep(std::time::Duration::from_millis(50));
@@ -924,6 +960,7 @@ impl App {
                 self.config = c;
                 self.close();
                 self.clock();
+                self.read(Topic::Banners);
                 Ok(String::new())
             }
             ["menu"] => {
@@ -1006,6 +1043,7 @@ impl App {
         out.push(format!("bluetooth: {:?}", s.bluetooth));
         out.push(format!("sound: {:?}", s.audio));
         out.push(format!("battery: {:?}", s.battery));
+        out.push(format!("banners: {}", if !self.config.banners { "left alone".into() } else if s.covered { "not allowed".into() } else { banners::now().map_or("no window".into(), |y| format!("{y} lower")) }));
         out.push(format!("input: {:?}, app: {}, clouds: {:?}, media: {:?}", s.input, s.app, s.clouds, s.media));
         out.join("\n")
     }

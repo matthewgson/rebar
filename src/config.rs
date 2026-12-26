@@ -15,6 +15,8 @@ pub struct Config {
     pub theme: Theme,
     pub font: String,
     pub clock: String,
+    /// Keep notification banners below the bar.
+    pub banners: bool,
     pub left: Islands,
     pub center: Islands,
     pub right: Islands,
@@ -50,13 +52,14 @@ pub fn read(text: &str) -> Result<Config, String> {
         let v = theirs.get("layout").and_then(Value::table).and_then(of).or(ours.get("layout").and_then(Value::table).and_then(of));
         side(&v.ok_or(format!("layout.{k} is missing"))?).map_err(|e| format!("layout.{k}: {e}"))
     };
+    let banners = get("banners")?.bool().ok_or("'banners' has to be true or false")?;
     let name = text("theme")?;
     let known = || THEMES.map(|t| t.0).join(", ");
     let mut theme = THEMES.iter().find(|t| t.0 == name).ok_or_else(|| format!("no theme '{name}'; there are {}", known()))?.1;
     if let Some(c) = theirs.get("colors") {
         recolor(&mut theme, c.table().ok_or("'colors' has to be a table")?)?;
     }
-    Ok(Config { theme, font: text("font")?, clock: text("clock")?, left: islands("left")?, center: islands("center")?, right: islands("right")? })
+    Ok(Config { theme, font: text("font")?, clock: text("clock")?, banners, left: islands("left")?, center: islands("center")?, right: islands("right")? })
 }
 
 fn side(v: &Value) -> Result<Islands, String> {
@@ -122,6 +125,7 @@ mod tests {
         let c = read(BUILT_IN).unwrap();
         assert_eq!((c.left.len(), c.center.len(), c.right.len()), (1, 1, 4));
         assert_eq!(c.theme, Theme::default());
+        assert!(c.banners && !read("banners = false").unwrap().banners);
     }
 
     #[test]
@@ -132,7 +136,7 @@ mod tests {
 
     #[test]
     fn mistakes_are_named() {
-        for (t, says) in [("theme = 'x'", "nord"), ("them = 'nord'", "them"), ("layout.left = ['clock']", "inside a list"), ("layout.left = [['clok']]", "clok"), ("colors.accent = 'blue'", "#89b4fa")] {
+        for (t, says) in [("theme = 'x'", "nord"), ("them = 'nord'", "them"), ("layout.left = ['clock']", "inside a list"), ("layout.left = [['clok']]", "clok"), ("colors.accent = 'blue'", "#89b4fa"), ("banners = 18", "true or false")] {
             assert!(read(t).unwrap_err().contains(says), "{t}: {}", read(t).unwrap_err());
         }
     }

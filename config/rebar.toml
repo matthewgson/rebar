@@ -10,6 +10,9 @@ font = 'JetBrainsMono Nerd Font'
 # As in `man strftime`.
 clock = '%a %d %b %H:%M'
 
+# Keep notification banners below the bar, once allowed in the clock's menu.
+banners = true
+
 # Islands from left to right, each a list of items. The items are: apple, workspaces, app, mode,
 # media, dropbox, gdrive, onedrive, cpu, ram, net, input, bluetooth, sound, wifi, vpn, battery, clock.
 [layout]

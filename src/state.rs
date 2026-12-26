@@ -38,6 +38,8 @@ pub struct State {
     pub net: net::State,
     pub battery: Option<power::Battery>,
     pub clock: String,
+    /// Banners come up under the bar until the user lets Rebar move them.
+    pub covered: bool,
 }
 
 /// Made-up data, for pictures and tests.
@@ -93,5 +95,6 @@ pub fn demo() -> State {
         net: net::State { interface: Some("en0".into()), address: Some("10.0.0.24".into()), router: Some("10.0.0.1".into()), dns: vec!["10.0.0.1".into()], wifi: Some("10.0.0.24".into()), vpn: Some("LAB".into()) },
         battery: Some(power::Battery { percent: 81, charging: false, plugged: true, full: false, minutes: None, watts: 0.0, adapter: Some(96), cycles: 143, health: Some(91), celsius: 30.6 }),
         clock: "Wed 23 Dec 18:33".into(),
+        covered: false,
     }
 }
