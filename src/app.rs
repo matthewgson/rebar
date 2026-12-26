@@ -122,8 +122,6 @@ struct App {
     clicks: Option<Cf>,
     /// Look once more for the cloud apps and the banners.
     again: bool,
-    /// macOS's question about moving the banners has been shown.
-    asked: bool,
     demo: bool,
 }
 
@@ -166,7 +164,9 @@ fn observer() -> Cf {
     says!(location, Topic::Wifi);
     says!(unkey, Topic::Keyboard);
     says!(spaces, Topic::Spaces);
-    says!(trust, Topic::Banners);
+    extern "C" fn trust(_: Id, _: Id, _: Id) {
+        banners::news();
+    }
     extern "C" fn apps(_: Id, _: Id, _: Id, _: Id, _: Id, _: Id) {
         changed(Topic::Apps);
     }
@@ -248,7 +248,6 @@ impl App {
             location: None,
             clicks: None,
             again: false,
-            asked: false,
             demo,
         };
         if demo {
@@ -463,8 +462,6 @@ impl App {
             Event::Changed(Topic::Banners) => {
                 let before = self.state.covered;
                 self.read(Topic::Banners);
-                // A new permission may show only a moment after the news of it.
-                self.again |= self.state.covered;
                 if self.state.covered == before {
                     return;
                 }
@@ -890,8 +887,9 @@ impl App {
                 _ => bluetooth::start(self.observer.id(), true),
             },
             Act::AllowBanners => {
-                // Once it has been answered with no, only System Settings can change it.
-                if std::mem::replace(&mut self.asked, true) { open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") } else { banners::ask() }
+                // macOS lists Rebar there, switched off, as soon as it starts, and may then not ask.
+                banners::ask();
+                open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
             }
             Act::Mute(side, on) => audio::set_muted(side, on),
             Act::Device(side, id) => audio::choose(side, id),

@@ -37,6 +37,8 @@ const DOWN: f64 = TOP + BAR + TOP - 16.0;
 const _: () = assert!(DOWN > 0.0);
 /// Moves in a minute. Should another program move the window too, the two would never finish.
 const MOST: u32 = 60;
+/// From macOS's news of a changed permission until it surely holds.
+const SOON: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 struct Keep {
@@ -45,6 +47,9 @@ struct Keep {
     observer: Option<Cf>,
     /// Since when the moves are counted, and how many there were.
     moves: Option<(Instant, u32)>,
+    /// The last answer about the permission, and when there was news of it.
+    allowed: bool,
+    news: Option<Instant>,
 }
 
 thread_local! {
@@ -52,10 +57,25 @@ thread_local! {
 }
 
 pub fn allowed() -> bool {
-    unsafe { AXIsProcessTrusted() != 0 }
+    KEEP.with_borrow_mut(|k| {
+        if k.news.is_none_or(|t| t.elapsed() >= SOON) {
+            k.allowed = unsafe { AXIsProcessTrusted() != 0 };
+        }
+        k.allowed
+    })
 }
 
-/// Show the system's question, which also puts Rebar on the list in System Settings.
+/// Some program's permission is changing. The news comes a little before the change, and macOS keeps
+/// what it answers in between until the next news. So nobody may ask until the change is done.
+pub fn news() {
+    KEEP.with_borrow_mut(|k| k.news = Some(Instant::now()));
+    std::thread::spawn(|| {
+        std::thread::sleep(SOON);
+        changed(Topic::Banners);
+    });
+}
+
+/// Have the system ask, if it still does. This also puts Rebar on the list in System Settings.
 pub fn ask() {
     unsafe { AXIsProcessTrustedWithOptions(dict(&[(kAXTrustedCheckOptionPrompt, kCFBooleanTrue)]).id()) };
 }
