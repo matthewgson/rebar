@@ -2,7 +2,7 @@
 //! (connecting, pairing, searching) answers later, to the observer.
 
 use crate::app::{Event, Topic, changed, post};
-use crate::ffi::{Cf, Id, NIL, cfstr, class, items, knows, msg, sel, string};
+use crate::ffi::{Cf, Id, NIL, cfstr, class, field, items, knows, msg, number, sel, string};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::{CStr, c_void};
@@ -77,6 +77,8 @@ struct Keep {
     observer: usize,
     central: Option<Cf>,
     inquiry: Option<Cf>,
+    /// Low Energy devices from the search: address, device, kind.
+    near: Vec<(String, Cf, Kind)>,
     pair: Option<Cf>,
     /// Devices whose disconnection is being watched, by address.
     watched: Vec<String>,
@@ -240,7 +242,7 @@ fn kind(major: u32, minor: u32, name: &str) -> Kind {
         (5, m) if m & 0xf == 2 || m & 0xf == 1 => Kind::Gamepad,
         (5, m) if m & 0x10 != 0 => Kind::Keyboard,
         (5, m) if m & 0x20 != 0 => Kind::Mouse,
-        _ if says(&["keyboard", "keys", "hhkb", "keychron"]) => Kind::Keyboard,
+        _ if says(&["keyboard", "keys", "hhkb", "keychron", "mchncl"]) => Kind::Keyboard,
         _ if says(&["mouse", "mx master", "mx anywhere", "trackball"]) => Kind::Mouse,
         _ if says(&["controller", "gamepad", "joy-con"]) => Kind::Gamepad,
         _ if says(&["iphone", "galaxy", "pixel"]) => Kind::Phone,
@@ -269,13 +271,19 @@ pub fn power(on: bool) {
 }
 
 /// Look for devices that wait to be paired. Slows other Bluetooth traffic, so only while asked.
+/// The inquiry finds no Low Energy devices, whatever its `searchType`, so Core Bluetooth looks for those.
 pub fn search(on: bool) {
+    rest();
     KEEP.with_borrow_mut(|k| {
+        k.near.clear();
         if let Some(i) = k.inquiry.take() {
             msg!((); i.id(), c"setDelegate:", Id = NIL);
             msg!(i32; i.id(), c"stop");
         }
         if on {
+            if let Some(c) = &k.central {
+                msg!((); c.id(), c"scanForPeripheralsWithServices:options:", Id = NIL, Id = NIL);
+            }
             let i = Cf::keep(msg!(Id; class(c"IOBluetoothDeviceInquiry"), c"inquiryWithDelegate:", Id = k.observer as Id));
             if let Some(i) = &i {
                 msg!((); i.id(), c"setUpdateNewDeviceNames:", u8 = 1);
@@ -285,15 +293,47 @@ pub fn search(on: bool) {
         }
     });
 }
+/// End the Low Energy half of a search and keep what it found.
+pub fn rest() {
+    KEEP.with_borrow(|k| {
+        if let Some(c) = &k.central {
+            msg!((); c.id(), c"stopScan");
+        }
+    });
+}
 pub fn found() -> Vec<Device> {
     KEEP.with_borrow(|k| {
         let list = k.inquiry.as_ref().map_or(NIL, |i| msg!(Id; i.id(), c"foundDevices"));
-        let named = |d: &Device| d.name != d.address;
-        items(list).into_iter().map(describe).filter(named).collect()
+        let mut all: Vec<Device> = items(list).into_iter().map(describe).collect();
+        for (address, d, kind) in &k.near {
+            if all.iter().all(|a| a.address != *address) {
+                let d = describe(d.id());
+                all.push(Device { kind: if d.kind == Kind::Other { *kind } else { d.kind }, ..d });
+            }
+        }
+        all.retain(|d| d.name != d.address);
+        all
     })
 }
+
+/// What a Low Energy device is, if it is something to type, point or play with. Others are left out:
+/// televisions, locks, sensors and phones announce themselves all the time, and pairing is not for them.
+fn input(services: &[String], appearance: Option<u32>) -> Option<Kind> {
+    match appearance {
+        Some(0x3c1) => Some(Kind::Keyboard),
+        Some(0x3c2) => Some(Kind::Mouse),
+        Some(0x3c3 | 0x3c4) => Some(Kind::Gamepad),
+        Some(0x3c9) => Some(Kind::Trackpad),
+        // The rest of the category of input devices, or its service.
+        Some(a) if a >> 6 == 0xf => Some(Kind::Other),
+        _ => services.iter().any(|s| s == "1812").then_some(Kind::Other),
+    }
+}
+
+/// Pairing takes the Low Energy way only for a device made from what the scan found.
 pub fn pair(address: &str) {
-    let Some(d) = device(address) else { return };
+    let near = KEEP.with_borrow(|k| k.near.iter().find(|n| n.0 == address).map(|n| n.1.clone()));
+    let Some(d) = near.or_else(|| device(address)) else { return };
     KEEP.with_borrow_mut(|k| {
         let p = Cf::keep(msg!(Id; class(c"IOBluetoothDevicePair"), c"pairWithDevice:", Id = d.id()));
         if let Some(p) = &p {
@@ -329,6 +369,25 @@ pub fn methods() -> Vec<(&'static CStr, *const c_void, &'static CStr)> {
         KEEP.with_borrow_mut(|k| k.watched.retain(|w| *w != a));
         changed(Topic::Bluetooth);
     }
+    extern "C" fn discovered(_: Id, _: Id, _: Id, p: Id, said: Id, _: Id) {
+        let services: Vec<String> = items(field(said, "kCBAdvDataServiceUUIDs")).into_iter().filter_map(|u| string(msg!(Id; u, c"UUIDString"))).collect();
+        // The appearance is not in the public headers; without it the service has to do.
+        let Some(kind) = input(&services, number(field(said, "kCBAdvDataAppearance")).map(|a| a as u32)) else { return };
+        // Nor is this method.
+        let c = class(c"IOBluetoothDevice");
+        if !knows(c, c"deviceWithCBPeripheral:") {
+            return;
+        }
+        let Some(d) = Cf::keep(msg!(Id; c, c"deviceWithCBPeripheral:", Id = p)) else { return };
+        let a = address(d.id());
+        // The same device is reported again and again. It keeps its place in the list, and its kind:
+        // not every report has the appearance.
+        KEEP.with_borrow_mut(|k| match k.near.iter_mut().find(|n| n.0 == a) {
+            Some(n) => *n = (a, d, if kind == Kind::Other { n.2 } else { kind }),
+            None => k.near.push((a, d, kind)),
+        });
+        changed(Topic::Bluetooth);
+    }
     extern "C" fn connected(_: Id, _: Id, d: Id, status: i32) {
         post(Event::Bluetooth(Reply::Connected { address: address(d), ok: status == 0 }));
     }
@@ -349,6 +408,7 @@ pub fn methods() -> Vec<(&'static CStr, *const c_void, &'static CStr)> {
     }
     vec![
         (c"centralManagerDidUpdateState:", state as *const c_void, c"v@:@"),
+        (c"centralManager:didDiscoverPeripheral:advertisementData:RSSI:", discovered as *const c_void, c"v@:@@@@"),
         (c"deviceConnected:device:", moved as *const c_void, c"v@:@@"),
         (c"deviceDisconnected:device:", ended as *const c_void, c"v@:@@"),
         (c"connectionComplete:status:", connected as *const c_void, c"v@:@i"),
@@ -372,11 +432,22 @@ mod tests {
     }
 
     #[test]
+    fn low_energy_input_devices() {
+        let hid = ["1812".to_string(), "FD72".to_string()];
+        assert_eq!(input(&hid, Some(961)), Some(Kind::Keyboard));
+        assert_eq!(input(&[], Some(962)), Some(Kind::Mouse));
+        assert_eq!(input(&hid, None), Some(Kind::Other));
+        assert_eq!(input(&["FEED".to_string()], None), None);
+        assert_eq!(input(&[], Some(0x40)), None, "a phone");
+    }
+
+    #[test]
     fn kinds() {
         assert_eq!(kind(4, 6, "WH-1000XM5"), Kind::Headphones);
         assert_eq!(kind(5, 0x10, "HHKB"), Kind::Keyboard);
         assert_eq!(kind(5, 0x20, "Magic Trackpad"), Kind::Trackpad);
         assert_eq!(kind(5, 0x02, "Xbox"), Kind::Gamepad);
         assert_eq!(kind(0, 0, "MX Master 3S"), Kind::Mouse);
+        assert_eq!(kind(0, 0, "MX MCHNCL M"), Kind::Keyboard);
     }
 }

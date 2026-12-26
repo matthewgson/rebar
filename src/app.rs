@@ -567,7 +567,10 @@ impl App {
                 x.bluetooth_error = (!ok).then(|| (address, "It did not answer. Is it on and near?".into()));
                 self.read(Topic::Bluetooth);
             }
-            Searched => x.searching = false,
+            Searched => {
+                x.searching = false;
+                bluetooth::rest();
+            }
             code => x.code = Some(code),
         }
     }
