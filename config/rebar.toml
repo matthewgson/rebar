@@ -1,7 +1,8 @@
 # Rebar's settings. To change something, copy this file to ~/.config/rebar/rebar.toml, or write only
 # the lines that differ there. Then: rebar reload
 
-# catppuccin-mocha, tokyo-night, gruvbox-material, rose-pine or nord. Quicker: rebar theme nord
+# catppuccin-mocha, tokyo-night, gruvbox-material, rose-pine, nord, dracula, one-dark or kanagawa.
+# Quicker: rebar theme nord
 theme = 'catppuccin-mocha'
 
 # Has to be a Nerd Font: the icons are in it.

@@ -72,7 +72,7 @@ macOS shows notifications where the bar is. If you allow it, Rebar keeps them ju
 
 ```sh
 rebar theme            # list the themes
-rebar theme nord       # change to one
+rebar theme kanagawa   # change to one
 rebar menu wifi        # open a menu, for a hot key
 rebar status           # what the bar knows, for finding problems
 rebar help

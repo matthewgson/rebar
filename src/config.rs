@@ -125,6 +125,7 @@ mod tests {
         let c = read(BUILT_IN).unwrap();
         assert_eq!((c.left.len(), c.center.len(), c.right.len()), (1, 1, 4));
         assert_eq!(c.theme, Theme::default());
+        assert!(THEMES.iter().all(|t| BUILT_IN.contains(t.0)));
         assert!(c.banners && !read("banners = false").unwrap().banners);
     }
 
