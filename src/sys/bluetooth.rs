@@ -365,8 +365,8 @@ pub fn methods() -> Vec<(&'static CStr, *const c_void, &'static CStr)> {
     extern "C" fn ended(_: Id, _: Id, note: Id, d: Id) {
         msg!((); note, c"unregister");
         let a = address(d);
-        // The run loop calls this, never something that holds KEEP.
-        KEEP.with_borrow_mut(|k| k.watched.retain(|w| *w != a));
+        // Should KEEP be in use, `watch_end` does this at the next reading.
+        KEEP.with(|k| k.try_borrow_mut().map(|mut k| k.watched.retain(|w| *w != a)).ok());
         changed(Topic::Bluetooth);
     }
     extern "C" fn discovered(_: Id, _: Id, _: Id, p: Id, said: Id, _: Id) {
@@ -382,9 +382,12 @@ pub fn methods() -> Vec<(&'static CStr, *const c_void, &'static CStr)> {
         let a = address(d.id());
         // The same device is reported again and again. It keeps its place in the list, and its kind:
         // not every report has the appearance.
-        KEEP.with_borrow_mut(|k| match k.near.iter_mut().find(|n| n.0 == a) {
-            Some(n) => *n = (a, d, if kind == Kind::Other { n.2 } else { kind }),
-            None => k.near.push((a, d, kind)),
+        KEEP.with(|k| {
+            let Ok(mut k) = k.try_borrow_mut() else { return };
+            match k.near.iter_mut().find(|n| n.0 == a) {
+                Some(n) => *n = (a, d, if kind == Kind::Other { n.2 } else { kind }),
+                None => k.near.push((a, d, kind)),
+            }
         });
         changed(Topic::Bluetooth);
     }

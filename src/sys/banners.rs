@@ -5,7 +5,7 @@
 use crate::app::{Topic, changed};
 use crate::ffi::{Cf, Id, NIL, Point, Rect, add_source, cfstr, class, dict, items, kCFBooleanTrue, msg, name, string};
 use crate::theme::{BAR, TOP};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 
@@ -47,18 +47,19 @@ struct Keep {
     observer: Option<Cf>,
     /// Since when the moves are counted, and how many there were.
     moves: Option<(Instant, u32)>,
-    /// The last answer about the permission, and when there was news of it.
+    /// The last answer about the permission.
     allowed: bool,
-    news: Option<Instant>,
 }
 
 thread_local! {
     static KEEP: RefCell<Keep> = RefCell::default();
+    /// When there was news about the permission.
+    static NEWS: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
 pub fn allowed() -> bool {
     KEEP.with_borrow_mut(|k| {
-        if k.news.is_none_or(|t| t.elapsed() >= SOON) {
+        if NEWS.get().is_none_or(|t| t.elapsed() >= SOON) {
             k.allowed = unsafe { AXIsProcessTrusted() != 0 };
         }
         k.allowed
@@ -68,7 +69,7 @@ pub fn allowed() -> bool {
 /// Some program's permission is changing. The news comes a little before the change, and macOS keeps
 /// what it answers in between until the next news. So nobody may ask until the change is done.
 pub fn news() {
-    KEEP.with_borrow_mut(|k| k.news = Some(Instant::now()));
+    NEWS.set(Some(Instant::now()));
     std::thread::spawn(|| {
         std::thread::sleep(SOON);
         changed(Topic::Banners);
@@ -197,6 +198,13 @@ fn home(w: Rect, displays: &[Rect]) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// As with a window that is just closing, or a program that has just quit.
+    #[test]
+    fn a_program_that_does_not_answer() {
+        let gone = Cf::own(unsafe { AXUIElementCreateApplication(i32::MAX) }).unwrap();
+        assert!(get(gone.id(), name!("AXWindows")).is_none() && frame(gone.id()).is_none());
+    }
 
     #[test]
     fn a_window_finds_its_display() {

@@ -85,17 +85,16 @@ thread_local! {
 }
 
 extern "C" fn drain(_: Id) {
-    loop {
-        let e = QUEUE.lock().expect("not poisoned").pop_front();
-        let Some(e) = e else { return };
-        pooled(|| {
-            APP.with_borrow_mut(|a| {
-                if let Some(a) = a {
-                    a.handle(e);
-                }
-            })
-        });
-    }
+    let next = || QUEUE.lock().expect("not poisoned").pop_front();
+    APP.with(|a| {
+        // Some of macOS's calls run the main loop while they wait, and so come back here in the middle of
+        // an event. What is new then stays in the queue, for the loop below to get to.
+        let Ok(mut a) = a.try_borrow_mut() else { return };
+        let Some(a) = a.as_mut() else { return };
+        while let Some(e) = next() {
+            pooled(|| a.handle(e));
+        }
+    });
 }
 
 struct App {
@@ -132,7 +131,11 @@ const FRONT: &str = "NSWorkspaceDidActivateApplicationNotification";
 
 /// Run until told to quit.
 pub fn run() -> Result<(), String> {
-    let config = config::load()?;
+    // A mistake in the settings must not cost the whole bar.
+    let config = config::load().or_else(|e| {
+        eprintln!("rebar: {e}; using the built-in settings");
+        config::read(config::BUILT_IN)
+    })?;
     crate::ipc::serve()?;
     let app = msg!(Id; class(c"NSApplication"), c"sharedApplication");
     // macOS makes a starting program the active app, unless it is of the kind that cannot be. So Rebar

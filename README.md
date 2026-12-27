@@ -68,7 +68,7 @@ macOS shows notifications where the bar is. If you allow it, Rebar keeps them ju
 
 ## Settings
 
-`~/.config/rebar/rebar.toml` needs only what differs from [the built-in settings](config/rebar.toml): the theme, colors, font, clock format, whether to move notifications, and which items go where. Then `rebar reload`.
+`~/.config/rebar/rebar.toml` needs only what differs from [the built-in settings](config/rebar.toml): the theme, colors, font, clock format, whether to move notifications, and which items go where. Then `rebar reload`. If there is a mistake in it, `rebar check-config` says where; until that is fixed, Rebar starts with the built-in settings.
 
 ```sh
 rebar theme            # list the themes

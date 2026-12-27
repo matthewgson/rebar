@@ -199,6 +199,7 @@ impl Menu {
             self.window.hide();
             self.hover = None;
             self.rows.clear();
+            self.tops.clear();
             // At once: left to itself, the old text fades out over the next menu.
             animate(0.0, || self.views.drain(..).for_each(View::remove));
         }
@@ -428,7 +429,8 @@ impl Menu {
     fn row_at(&self, p: Point) -> Option<usize> {
         let y = p.y + self.scroll;
         let i = self.tops.iter().rposition(|t| *t <= y)?;
-        (y < self.tops[i] + self.rows[i].height() && p.x >= 0.0 && p.x < self.size.0).then_some(i)
+        // The pointer may still have been on its way when the menu closed: then there are no rows.
+        (y < self.tops[i] + self.rows.get(i)?.height() && p.x >= 0.0 && p.x < self.size.0).then_some(i)
     }
     pub fn point(&mut self, p: Option<Point>) {
         let to = p.and_then(|p| self.row_at(p)).filter(|i| matches!(&self.rows[*i], Row::Item(Item { act: Some(_), .. })));

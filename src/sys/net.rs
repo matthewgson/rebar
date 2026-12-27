@@ -118,7 +118,14 @@ fn short_host(args: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::short_host;
+    use super::{Store, short_host};
+
+    /// As with Wi-Fi off: then macOS has no entry for the connection.
+    #[test]
+    fn no_connection() {
+        let s = Store::watch().unwrap();
+        assert!(s.value("State:/Network/Global/Rebar").is_none() && s.address("rebar0").is_none());
+    }
 
     #[test]
     fn vpn_names() {

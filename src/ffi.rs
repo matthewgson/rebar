@@ -111,9 +111,10 @@ unsafe impl Send for Cf {}
 unsafe impl Sync for Cf {}
 
 impl Cf {
-    /// Take over a reference that a Create/Copy/alloc function returned.
+    /// Take over a reference that a Create/Copy/alloc function returned, or nothing if it had none to give.
     pub fn own(o: Id) -> Option<Cf> {
-        (!o.is_null()).then_some(Cf(o))
+        // Not `then_some`, which would make a `Cf` even of nothing: dropping that ends the program.
+        if o.is_null() { None } else { Some(Cf(o)) }
     }
     /// Keep an object that someone else owns.
     pub fn keep(o: Id) -> Option<Cf> {
@@ -497,7 +498,10 @@ impl Layer {
         msg!((); self.0.0, c"removeFromSuperlayer");
     }
     pub fn frame(&self, r: Rect) {
-        msg!((); self.0.0, c"setFrame:", Rect = r);
+        // Core Animation ends the program over a place that is not a number.
+        if [r.x, r.y, r.w, r.h].iter().all(|v| v.is_finite()) {
+            msg!((); self.0.0, c"setFrame:", Rect = r);
+        }
     }
     pub fn fill(&self, c: Argb) {
         msg!((); self.0.0, c"setBackgroundColor:", Id = color(c).0);
@@ -535,4 +539,17 @@ pub fn animate<T>(secs: f64, f: impl FnOnce() -> T) -> T {
     let r = f();
     msg!((); t, c"commit");
     r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// macOS has nothing to give more often than not: no network, no battery, a window without a title.
+    #[test]
+    fn nothing_is_not_an_object() {
+        assert!(Cf::own(NIL).is_none() && Cf::keep(NIL).is_none());
+        assert!(string(NIL).is_none() && number(NIL).is_none() && boolean(NIL).is_none());
+        assert!(items(NIL).is_empty() && field(NIL, "key").is_null());
+    }
 }
