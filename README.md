@@ -46,7 +46,7 @@ A change of workspace runs one script per workspace in SketchyBar, which then sw
 
 | Item | Click |
 |---|---|
-| Apple | About, Settings, Activity Monitor, Lock Screen, Sleep, Shut Down |
+| Apple | About, Settings, Activity Monitor, Lock Screen, Sleep, Shut Down, the theme |
 | Workspaces | go there ([Tilescape](https://github.com/matthewgson/tilescape) or [AeroSpace](https://github.com/nikitabobko/AeroSpace)) |
 | Dropbox, Google Drive, OneDrive | open the folder, or start the app |
 | Processor, memory | graph or breakdown, and the apps that use the most |

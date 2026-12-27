@@ -31,6 +31,10 @@ pub struct Extra {
     pub apps: Vec<stats::App>,
     pub memory: stats::Memory,
     pub sources: Vec<input::Source>,
+    /// The list of themes is folded out.
+    pub themes: bool,
+    /// The chosen theme could not be put into the settings file.
+    pub unsaved: bool,
 }
 
 /// The last minutes of load, oldest first.
@@ -74,7 +78,7 @@ fn last(text: &str, t: &Theme, act: Act) -> [Row; 2] {
 /// The rows of an item's menu and the least width that suits them; nothing if it has no menu.
 pub fn rows(name: Name, s: &State, x: &Extra, h: &History, t: &Theme) -> Option<(Vec<Row>, f64)> {
     Some(match name {
-        Name::Apple => (apple(t), 0.0),
+        Name::Apple => (apple(x, t), 200.0),
         Name::Wifi => (wifi(s, x, t), 300.0),
         Name::Bluetooth => (bluetooth(s, x, t), 300.0),
         Name::Sound => (sound(&s.audio, t), 290.0),
@@ -89,7 +93,7 @@ pub fn rows(name: Name, s: &State, x: &Extra, h: &History, t: &Theme) -> Option<
     })
 }
 
-fn apple(t: &Theme) -> Vec<Row> {
+fn apple(x: &Extra, t: &Theme) -> Vec<Row> {
     // Shutting down goes through System Events, so apps can still ask to save. macOS no longer has a
     // command to lock; the screen saver locks because it is set to ask for the password at once.
     let all: [(&str, Act); 6] = [
@@ -100,7 +104,18 @@ fn apple(t: &Theme) -> Vec<Row> {
         ("Sleep", run(&["pmset", "sleepnow"])),
         ("Shut Down", run(&["osascript", "-e", "tell application \"System Events\" to shut down"])),
     ];
-    all.into_iter().map(|(n, a)| Row::Item(item(n, t, Some(a)))).collect()
+    let mut r: Vec<Row> = all.into_iter().map(|(n, a)| Row::Item(item(n, t, Some(a)))).collect();
+    // At the end, so that folding it out does not move "Shut Down" to where the pointer is.
+    let fold = if x.themes { icon::UNFOLDED } else { icon::RIGHT };
+    r.extend([Row::Line, Row::Item(Item { color: t.dim, tail: Some((fold, t.dim)), ..item("Theme", t, Some(Act::Themes)) })]);
+    if x.themes {
+        let one = |c: &Theme| Row::Item(Item { icon: Some((if c.name == t.name { icon::CHECK } else { icon::DOT }, c.accent)), ..item(c.title(), t, Some(Act::Theme(c.name))) });
+        r.extend(THEMES.iter().map(one));
+    }
+    if x.unsaved {
+        r.extend(["Rebar could not change", "its settings file."].map(|s| Row::Note(s.into(), t.red)));
+    }
+    r
 }
 
 fn wifi(s: &State, x: &Extra, t: &Theme) -> Vec<Row> {
@@ -473,6 +488,17 @@ mod tests {
         assert!(!offers(&s));
         s.covered = true;
         assert!(offers(&s));
+    }
+
+    #[test]
+    fn themes_fold_out_below_the_rest() {
+        let (s, mut x, t) = (crate::state::demo(), demo(), THEMES[4]);
+        let all = |x: &Extra| rows(Name::Apple, &s, x, &History::default(), &t).unwrap().0;
+        let folded = all(&x).len();
+        x.themes = true;
+        let ticked = |r: &&Row| matches!(r, Row::Item(Item { icon: Some((icon::CHECK, _)), text, .. }) if text == "Nord");
+        assert_eq!((all(&x).len(), all(&x)[folded..].iter().filter(ticked).count()), (folded + THEMES.len(), 1));
+        assert_eq!(THEMES[0].title(), "Catppuccin Mocha");
     }
 
     #[test]

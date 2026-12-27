@@ -46,7 +46,7 @@ fn main() {
         [] | ["help" | "--help" | "-h"] => println!("{HELP}"),
         ["--version" | "-V"] => println!("rebar {}", env!("CARGO_PKG_VERSION")),
         ["check-config"] => done(config::load().map(|_| println!("{} is fine", config::path().display()))),
-        ["theme"] => theme::THEMES.iter().for_each(|t| println!("{}", t.0)),
+        ["theme"] => theme::THEMES.iter().for_each(|t| println!("{}", t.name)),
         ["theme", name] => {
             done(config::set_theme(name));
             std::process::exit(ipc::ask(&["reload".into()]));

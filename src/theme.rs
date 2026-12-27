@@ -5,6 +5,7 @@ use crate::ffi::Argb;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
+    pub name: &'static str,
     pub bg: Argb,
     /// Idle pills, borders and separators.
     pub overlay: Argb,
@@ -20,12 +21,13 @@ pub struct Theme {
     pub pink: Argb,
 }
 
-const fn theme(c: [u32; 12]) -> Theme {
+const fn theme(name: &'static str, c: [u32; 12]) -> Theme {
     const fn solid(c: u32) -> Argb {
         0xff00_0000 | c
     }
     let [bg, overlay, text, dim, accent, red, peach, yellow, green, teal, mauve, pink] = c;
     Theme {
+        name,
         bg: solid(bg),
         overlay: solid(overlay),
         text: solid(text),
@@ -41,21 +43,29 @@ const fn theme(c: [u32; 12]) -> Theme {
     }
 }
 
-pub const THEMES: [(&str, Theme); 8] = [
-    ("catppuccin-mocha", theme([0x1e1e2e, 0x45475a, 0xcdd6f4, 0xa6adc8, 0x89b4fa, 0xf38ba8, 0xfab387, 0xf9e2af, 0xa6e3a1, 0x94e2d5, 0xcba6f7, 0xf5c2e7])),
-    ("tokyo-night", theme([0x1a1b26, 0x3b4261, 0xc0caf5, 0x9aa5ce, 0x7aa2f7, 0xf7768e, 0xff9e64, 0xe0af68, 0x9ece6a, 0x7dcfff, 0xbb9af7, 0xbb9af7])),
-    ("gruvbox-material", theme([0x282828, 0x504945, 0xd4be98, 0xa89984, 0x7daea3, 0xea6962, 0xe78a4e, 0xd8a657, 0xa9b665, 0x89b482, 0xd3869b, 0xd3869b])),
-    ("rose-pine", theme([0x191724, 0x26233a, 0xe0def4, 0x908caa, 0x9ccfd8, 0xeb6f92, 0xebbcba, 0xf6c177, 0x31748f, 0x9ccfd8, 0xc4a7e7, 0xebbcba])),
-    ("nord", theme([0x2e3440, 0x434c5e, 0xeceff4, 0xd8dee9, 0x88c0d0, 0xbf616a, 0xd08770, 0xebcb8b, 0xa3be8c, 0x8fbcbb, 0xb48ead, 0xb48ead])),
+pub const THEMES: [Theme; 8] = [
+    theme("catppuccin-mocha", [0x1e1e2e, 0x45475a, 0xcdd6f4, 0xa6adc8, 0x89b4fa, 0xf38ba8, 0xfab387, 0xf9e2af, 0xa6e3a1, 0x94e2d5, 0xcba6f7, 0xf5c2e7]),
+    theme("tokyo-night", [0x1a1b26, 0x3b4261, 0xc0caf5, 0x9aa5ce, 0x7aa2f7, 0xf7768e, 0xff9e64, 0xe0af68, 0x9ece6a, 0x7dcfff, 0xbb9af7, 0xbb9af7]),
+    theme("gruvbox-material", [0x282828, 0x504945, 0xd4be98, 0xa89984, 0x7daea3, 0xea6962, 0xe78a4e, 0xd8a657, 0xa9b665, 0x89b482, 0xd3869b, 0xd3869b]),
+    theme("rose-pine", [0x191724, 0x26233a, 0xe0def4, 0x908caa, 0x9ccfd8, 0xeb6f92, 0xebbcba, 0xf6c177, 0x31748f, 0x9ccfd8, 0xc4a7e7, 0xebbcba]),
+    theme("nord", [0x2e3440, 0x434c5e, 0xeceff4, 0xd8dee9, 0x88c0d0, 0xbf616a, 0xd08770, 0xebcb8b, 0xa3be8c, 0x8fbcbb, 0xb48ead, 0xb48ead]),
     // The grays of these two are lighter than the originals, which are hard to read on an idle pill.
-    ("dracula", theme([0x282a36, 0x44475a, 0xf8f8f2, 0xadb5cb, 0xbd93f9, 0xff5555, 0xffb86c, 0xf1fa8c, 0x50fa7b, 0x8be9fd, 0xbd93f9, 0xff79c6])),
-    ("one-dark", theme([0x282c34, 0x3e4452, 0xabb2bf, 0x9097a3, 0x61afef, 0xe06c75, 0xd19a66, 0xe5c07b, 0x98c379, 0x56b6c2, 0xc678dd, 0xc678dd])),
-    ("kanagawa", theme([0x1f1f28, 0x363646, 0xdcd7ba, 0xc8c093, 0x7e9cd8, 0xe46876, 0xffa066, 0xe6c384, 0x98bb6c, 0x7aa89f, 0x957fb8, 0xd27e99])),
+    theme("dracula", [0x282a36, 0x44475a, 0xf8f8f2, 0xadb5cb, 0xbd93f9, 0xff5555, 0xffb86c, 0xf1fa8c, 0x50fa7b, 0x8be9fd, 0xbd93f9, 0xff79c6]),
+    theme("one-dark", [0x282c34, 0x3e4452, 0xabb2bf, 0x9097a3, 0x61afef, 0xe06c75, 0xd19a66, 0xe5c07b, 0x98c379, 0x56b6c2, 0xc678dd, 0xc678dd]),
+    theme("kanagawa", [0x1f1f28, 0x363646, 0xdcd7ba, 0xc8c093, 0x7e9cd8, 0xe46876, 0xffa066, 0xe6c384, 0x98bb6c, 0x7aa89f, 0x957fb8, 0xd27e99]),
 ];
 
 impl Default for Theme {
     fn default() -> Theme {
-        THEMES[0].1
+        THEMES[0]
+    }
+}
+
+impl Theme {
+    /// Its name as people write it: "Tokyo Night".
+    pub fn title(&self) -> String {
+        let one = |w: &str| w[..1].to_uppercase() + &w[1..];
+        self.name.split('-').map(one).collect::<Vec<_>>().join(" ")
     }
 }
 
@@ -117,6 +127,8 @@ pub mod icon {
     pub const CHECK: &str = "\u{f012c}";
     pub const LEFT: &str = "\u{f0141}";
     pub const RIGHT: &str = "\u{f0142}";
+    pub const UNFOLDED: &str = "\u{f0140}";
+    pub const DOT: &str = "\u{f0765}";
     pub const HEADPHONES: &str = "\u{f02cb}";
     pub const SPEAKER: &str = "\u{f04c3}";
     pub const MOUSE: &str = "\u{f037d}";

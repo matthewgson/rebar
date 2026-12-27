@@ -54,8 +54,8 @@ pub fn read(text: &str) -> Result<Config, String> {
     };
     let banners = get("banners")?.bool().ok_or("'banners' has to be true or false")?;
     let name = text("theme")?;
-    let known = || THEMES.map(|t| t.0).join(", ");
-    let mut theme = THEMES.iter().find(|t| t.0 == name).ok_or_else(|| format!("no theme '{name}'; there are {}", known()))?.1;
+    let known = || THEMES.map(|t| t.name).join(", ");
+    let mut theme = *THEMES.iter().find(|t| t.name == name).ok_or_else(|| format!("no theme '{name}'; there are {}", known()))?;
     if let Some(c) = theirs.get("colors") {
         recolor(&mut theme, c.table().ok_or("'colors' has to be a table")?)?;
     }
@@ -125,7 +125,7 @@ mod tests {
         let c = read(BUILT_IN).unwrap();
         assert_eq!((c.left.len(), c.center.len(), c.right.len()), (1, 1, 4));
         assert_eq!(c.theme, Theme::default());
-        assert!(THEMES.iter().all(|t| BUILT_IN.contains(t.0)));
+        assert!(THEMES.iter().all(|t| BUILT_IN.contains(t.name)));
         assert!(c.banners && !read("banners = false").unwrap().banners);
     }
 

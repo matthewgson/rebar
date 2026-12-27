@@ -11,7 +11,7 @@ use crate::state::{self, Cloud, State};
 use crate::sys::audio::{self, Side};
 use crate::sys::{banners, bluetooth, input, net, power, spaces, stats, wifi};
 use crate::text::Fonts;
-use crate::theme::MOVE;
+use crate::theme::{MOVE, THEMES};
 use crate::window::{Mouse, ghost, pointer, screens};
 use crate::{clock, wm};
 use std::cell::RefCell;
@@ -416,7 +416,7 @@ impl App {
             match menus::rows(name, &self.state, &self.extra, &self.history, &self.config.theme) {
                 Some((rows, least)) => {
                     let w = menu::width(&rows, least, &mut self.fonts);
-                    self.menu.update(rows, w, &mut self.fonts);
+                    self.menu.update(rows, w, &mut self.fonts, self.config.theme);
                 }
                 None => self.close(),
             }
@@ -611,6 +611,7 @@ impl App {
         if !self.demo {
             let x = &mut self.extra;
             (x.password, x.wifi_error, x.bluetooth_error, x.month) = (None, None, None, 0);
+            (x.themes, x.unsaved) = (false, false);
             match name {
                 Name::Wifi => {
                     self.ask_wifi(wifi::Ask::Link);
@@ -895,8 +896,26 @@ impl App {
             Act::Device(side, id) => audio::choose(side, id),
             Act::InputSource(id) => input::select(&id),
             Act::Month(by) => self.extra.month += by,
+            Act::Themes => self.extra.themes = !self.extra.themes,
+            Act::Theme(name) => {
+                let new = config::set_theme(name).and_then(|()| config::load());
+                self.extra.unsaved = new.is_err();
+                match new {
+                    Ok(c) => self.adopt(c),
+                    Err(e) => eprintln!("rebar: {e}"),
+                }
+            }
         }
         self.show(0.0);
+    }
+
+    fn adopt(&mut self, c: Config) {
+        if c.font != self.config.font {
+            self.fonts = Fonts::new(&c.font);
+        }
+        self.config = c;
+        self.clock();
+        self.read(Topic::Banners);
     }
 
     /// What a click does to made-up data: it looks the same, and nothing on this Mac changes.
@@ -912,6 +931,8 @@ impl App {
             Act::Device(Side::Output, id) => s.audio.output.current = id,
             Act::Device(Side::Input, id) => s.audio.input.current = id,
             Act::Month(by) => self.extra.month += by,
+            Act::Themes => self.extra.themes = !self.extra.themes,
+            Act::Theme(name) => self.config.theme = THEMES.into_iter().find(|t| t.name == name).unwrap_or_default(),
             _ => {}
         }
         self.show(0.0);
@@ -952,13 +973,8 @@ impl App {
             }
             ["reload"] => {
                 let c = config::load()?;
-                if c.font != self.config.font {
-                    self.fonts = Fonts::new(&c.font);
-                }
-                self.config = c;
                 self.close();
-                self.clock();
-                self.read(Topic::Banners);
+                self.adopt(c);
                 Ok(String::new())
             }
             ["menu"] => {

@@ -26,6 +26,9 @@ pub enum Act {
     Device(Side, u32),
     InputSource(String),
     Month(i32),
+    /// Fold the list of themes out or in.
+    Themes,
+    Theme(&'static str),
 }
 
 impl Act {
@@ -177,14 +180,17 @@ impl Menu {
         self.scroll = 0.0;
         self.open = true;
         animate(0.0, || {
-            self.window.root.fill(theme.bg);
-            self.window.root.border(1.0, fade(theme.overlay, 0x99));
-            self.update(rows, width, fonts);
+            self.dress();
+            self.update(rows, width, fonts, theme);
             // Start a little higher and drop into place.
             self.content.frame(Rect::new(0.0, -5.0, self.size.0, 1.0));
         });
         self.window.show();
         animate(0.14, || self.place_content());
+    }
+    fn dress(&self) {
+        self.window.root.fill(self.theme.bg);
+        self.window.root.border(1.0, fade(self.theme.overlay, 0x99));
     }
     pub fn hide(&mut self) {
         if self.open {
@@ -199,17 +205,19 @@ impl Menu {
     }
 
     /// Show other rows, redrawing those that differ.
-    pub fn update(&mut self, rows: Vec<Row>, width: f64, fonts: &mut Fonts) {
-        if !self.open || rows == self.rows && width == self.size.0 {
+    pub fn update(&mut self, rows: Vec<Row>, width: f64, fonts: &mut Fonts, theme: Theme) {
+        let repaint = self.theme != theme;
+        if !self.open || !repaint && rows == self.rows && width == self.size.0 {
             return;
         }
+        self.theme = theme;
         let total = rows.iter().map(Row::height).sum::<f64>() + 2.0 * EDGE;
         let size = (width, total.min(self.max_height));
         let resized = size != self.size;
         let keep = |i: usize| !resized || i < self.rows.len() && width == self.size.0;
         // A switch that flips is the one change that moves; the rest is simply there.
         let flips = |i: usize| matches!((self.rows.get(i), &rows[i]), (Some(Row::Head { title: a, detail: b, switch: Some(_) }), Row::Head { title: c, detail: d, switch: Some(_) }) if a == c && b == d);
-        let fresh: Vec<bool> = (0..rows.len()).map(|i| !(keep(i) && self.rows.get(i).is_some_and(|r| *r == rows[i]) || flips(i))).collect();
+        let fresh: Vec<bool> = (0..rows.len()).map(|i| repaint || !(keep(i) && self.rows.get(i).is_some_and(|r| *r == rows[i]) || flips(i))).collect();
         let flipped: Vec<usize> = (0..rows.len()).filter(|i| flips(*i) && self.rows[*i] != rows[*i]).collect();
         let hovered = self.hover.and_then(|h| self.rows.get(h)).and_then(|r| if let Row::Item(i) = r { i.act.clone() } else { None });
         self.size = size;
@@ -219,6 +227,9 @@ impl Menu {
             self.window.place(Rect::new(if right { x - size.0 } else { x }, top - size.1, size.0, size.1));
         }
         animate(0.0, || {
+            if repaint {
+                self.dress();
+            }
             let mut y = EDGE;
             self.tops.clear();
             let mut old: Vec<Option<View>> = self.views.drain(..).map(Some).collect();
