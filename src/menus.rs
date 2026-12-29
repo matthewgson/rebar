@@ -94,14 +94,15 @@ pub fn rows(name: Name, s: &State, x: &Extra, h: &History, t: &Theme) -> Option<
 }
 
 fn apple(s: &State, x: &Extra, t: &Theme) -> Vec<Row> {
-    // Shutting down goes through System Events, so apps can still ask to save. macOS no longer has a
+    // Restarting and shutting down go through System Events, so apps can still ask to save. macOS no longer has a
     // command to lock; the screen saver locks because it is set to ask for the password at once.
-    let all: [(&str, Act); 6] = [
+    let all: [(&str, Act); 7] = [
         ("About This Mac", settings("com.apple.SystemProfiler.AboutExtension")),
         ("System Settings", run(&["open", "-b", "com.apple.systempreferences"])),
         ("Activity Monitor", run(&["open", "-a", "Activity Monitor"])),
         ("Lock Screen", run(&["open", "-a", "ScreenSaverEngine"])),
         ("Sleep", run(&["pmset", "sleepnow"])),
+        ("Restart", run(&["osascript", "-e", "tell application \"System Events\" to restart"])),
         ("Shut Down", run(&["osascript", "-e", "tell application \"System Events\" to shut down"])),
     ];
     let mut r: Vec<Row> = all.into_iter().map(|(n, a)| Row::Item(item(n, t, Some(a)))).collect();
