@@ -10,6 +10,9 @@ die() { echo "release: $*" >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || die "commit or stash your changes first"
 git rev-parse -q --verify "refs/tags/v$V" >/dev/null && die "tag v$V already exists"
 for tool in gh jq; do command -v $tool >/dev/null || die "needs $tool"; done
+# Before anything is published: without the same certificate, every user would lose the permissions.
+id=${REBAR_SIGN_IDENTITY:-Glint Code Signing}
+security find-identity -p codesigning | grep -qF "\"$id\"" || die "no certificate \"$id\"; set REBAR_SIGN_IDENTITY"
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_INSTALL_CLEANUP=1
 REPO=matthewgson/rebar TAP_REPO=matthewgson/homebrew-tap FORMULA=matthewgson/tap/rebar
 
@@ -40,8 +43,6 @@ brew bottle -q --json --root-url="https://github.com/$TAP_REPO/releases/download
 json=$(ls ./*.bottle.json)
 file=$(jq -r '.[].bottle.tags[].local_filename' "$json"); name=$(jq -r '.[].bottle.tags[].filename' "$json")
 # Homebrew builds without a keychain. Signed here, macOS keeps the permissions across versions.
-id=${REBAR_SIGN_IDENTITY:-Glint Code Signing}
-security find-identity -p codesigning | grep -qF "\"$id\"" || die "no certificate \"$id\"; set REBAR_SIGN_IDENTITY"
 mkdir x; tar -xzf "$file" -C x
 codesign --force --identifier app.rebar.Rebar --sign "$id" x/rebar/*/Rebar.app
 codesign --verify --strict x/rebar/*/Rebar.app
