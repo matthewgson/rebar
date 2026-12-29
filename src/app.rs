@@ -9,7 +9,7 @@ use crate::menu::{self, Act, Menu};
 use crate::menus::{self, Extra, History};
 use crate::state::{self, Cloud, State};
 use crate::sys::audio::{self, Side};
-use crate::sys::{banners, bluetooth, input, net, power, spaces, stats, wifi};
+use crate::sys::{banners, bluetooth, cover, input, net, power, spaces, stats, wifi};
 use crate::text::Fonts;
 use crate::theme::{MOVE, THEMES};
 use crate::window::{Mouse, ghost, pointer, screens};
@@ -56,6 +56,8 @@ pub enum Event {
     Stats,
     /// The blink of a chosen menu entry is over.
     Blinked,
+    /// Windows have had their time to move.
+    Settled,
     Wm(wm::News),
     Wifi(wifi::Reply),
     Bluetooth(bluetooth::Reply),
@@ -113,7 +115,9 @@ struct App {
     dragging: Option<Side>,
     meter: stats::Meter,
     census: stats::Census,
-    timers: [Timer; 3],
+    timers: [Timer; 4],
+    /// Displays that an app has to itself, other than with macOS's full screen.
+    taken: Vec<cover::Taken>,
     store: Option<net::Store>,
     wifi: Option<Sender<wifi::Ask>>,
     observer: Cf,
@@ -126,7 +130,11 @@ struct App {
 
 /// How often the counters are read, in seconds.
 const EVERY: f64 = 2.0;
+/// Until an app that takes the display, or gives it back, has moved its windows.
+const SETTLE: f64 = 0.25;
 
+/// What macOS calls it when the app in front hides the menu bar.
+const MENU_BAR: &str = "currentSystemPresentationOptions";
 const FRONT: &str = "NSWorkspaceDidActivateApplicationNotification";
 
 /// Run until told to quit.
@@ -170,8 +178,9 @@ fn observer() -> Cf {
     extern "C" fn trust(_: Id, _: Id, _: Id) {
         banners::news();
     }
-    extern "C" fn apps(_: Id, _: Id, _: Id, _: Id, _: Id, _: Id) {
-        changed(Topic::Apps);
+    /// Of the two that `App::watch` asks for.
+    extern "C" fn news(_: Id, _: Id, key: Id, _: Id, _: Id, _: Id) {
+        changed(if string(key).as_deref() == Some(MENU_BAR) { Topic::Spaces } else { Topic::Apps });
     }
     extern "C" fn time(_: Id, _: Id, _: Id) {
         post(Event::Clock);
@@ -199,7 +208,7 @@ fn observer() -> Cf {
         (c"submit:", submit as *const c_void, v),
         (c"media:", media as *const c_void, v),
         (c"locationManagerDidChangeAuthorization:", location as *const c_void, v),
-        (c"observeValueForKeyPath:ofObject:change:context:", apps as *const c_void, c"v@:@@@^v"),
+        (c"observeValueForKeyPath:ofObject:change:context:", news as *const c_void, c"v@:@@@^v"),
     ];
     m.extend(wifi::EVENTS.map(|e| (e, wifi::heard as *const c_void, v)));
     m.extend(bluetooth::methods());
@@ -221,6 +230,9 @@ impl App {
         }
         extern "C" fn blinked(_: Id, _: Id) {
             post(Event::Blinked);
+        }
+        extern "C" fn settled(_: Id, _: Id) {
+            post(Event::Settled);
         }
         let demo = std::env::var_os("REBAR_DEMO").is_some();
         let mut made_up = state::demo();
@@ -244,7 +256,8 @@ impl App {
             census: stats::Census::default(),
             // Being a little late with a reading lets macOS wake the processor for several things
             // at once. The clock may not be late.
-            timers: [Timer::new(clock, 0.0), Timer::new(stats, 0.4), Timer::new(blinked, 0.0)],
+            timers: [Timer::new(clock, 0.0), Timer::new(stats, 0.4), Timer::new(blinked, 0.0), Timer::new(settled, 0.05)],
+            taken: vec![],
             store: None,
             wifi: None,
             observer,
@@ -293,6 +306,7 @@ impl App {
         }
         // Launch notifications leave out background apps; this list has them.
         msg!((); workspace(), c"addObserver:forKeyPath:options:context:", Id = o, Id = name!("runningApplications"), usize = 0, Id = NIL);
+        msg!((); msg!(Id; class(c"NSApplication"), c"sharedApplication"), c"addObserver:forKeyPath:options:context:", Id = o, Id = name!("currentSystemPresentationOptions"), usize = 0, Id = NIL);
         audio::watch();
         power::watch();
         self.store = net::Store::watch();
@@ -399,7 +413,9 @@ impl App {
     /// No bar over a full-screen app. macOS announces a change of Space; the look at every reading of
     /// the counters is in case that is missed.
     fn spaces(&mut self) {
-        let full = spaces::full(&self.displays);
+        let mut full = spaces::full(&self.displays);
+        self.taken = cover::now(&self.displays, &self.taken);
+        full.extend(self.taken.iter().map(|t| t.0));
         if self.open.is_some_and(|(_, bar)| self.bars.get(bar).is_some_and(|b| !b.hidden && full.contains(&b.screen.id))) {
             self.close();
         }
@@ -461,7 +477,11 @@ impl App {
                 }
                 return;
             }
-            Event::Changed(Topic::Spaces) => return self.spaces(),
+            Event::Changed(Topic::Spaces) => {
+                self.timers[3].fire_in(Some(SETTLE));
+                return self.spaces();
+            }
+            Event::Settled => return self.spaces(),
             Event::Changed(Topic::Banners) => {
                 let before = self.state.covered;
                 self.read(Topic::Banners);
@@ -480,6 +500,7 @@ impl App {
                 let before = self.state.app.clone();
                 self.read(t);
                 if t == Topic::Front {
+                    self.timers[3].fire_in(Some(SETTLE));
                     self.spaces();
                 }
                 if t == Topic::Front && before != self.state.app {

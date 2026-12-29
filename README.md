@@ -62,7 +62,7 @@ With a menu open, move along the bar to open the others. Arrows or `j` `k` move,
 
 With several displays, each has its own bar with its own workspaces: bright on the display that has the keyboard, quieter on the others.
 
-The right side looks the same on every display and fits beside the camera of a 16-inch MacBook Pro. Names are cut short so that they never make it wider; the menus have more room for them. On a smaller display, islands that do not fit there sit to the left of the camera. Over a full-screen app, the bar disappears.
+The right side looks the same on every display and fits beside the camera of a 16-inch MacBook Pro. Names are cut short so that they never make it wider; the menus have more room for them. On a smaller display, islands that do not fit there sit to the left of the camera. Over a full-screen app, the bar disappears. That includes games, video players and presentations that fill the display without macOS's own full screen: they hide the menu bar, and Rebar goes with it. A window that is only as large as the display leaves the bar where it is.
 
 macOS shows notifications where the bar is. If you allow it, Rebar keeps them just below; `banners = false` in the settings turns that off.
 

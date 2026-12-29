@@ -4,6 +4,7 @@
 pub mod audio;
 pub mod banners;
 pub mod bluetooth;
+pub mod cover;
 pub mod input;
 pub mod net;
 pub mod power;
