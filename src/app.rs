@@ -928,7 +928,7 @@ impl App {
             Act::AllowBanners => {
                 // macOS lists Rebar there, switched off, as soon as it starts, and may then not ask.
                 banners::ask();
-                open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+                open_url("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility");
             }
             Act::HideMenuBar => {
                 if !menubar::hide() {

@@ -7,6 +7,8 @@
 ## Install
 
 ```sh
+brew tap matthewgson/tap
+brew trust matthewgson/tap                          # if your Homebrew has this command
 brew install matthewgson/tap/rebar
 brew install --cask font-jetbrains-mono-nerd-font   # the icons are in it
 brew services start rebar                           # now, and at every login
@@ -20,7 +22,7 @@ Rebar asks for a permission only when you choose *Allow Rebar…* in a menu:
 |---|---|
 | Location | Wi-Fi works, but macOS hides the names of networks |
 | Bluetooth | no device list |
-| Accessibility (in the clock's menu) | the bar covers the top of notifications |
+| Accessibility; on macOS 27 it is called System & App Protection Override (in the clock's menu) | the bar covers the top of notifications |
 
 It sends nothing anywhere. To remove it: `brew services stop rebar && brew uninstall rebar`. Apple's menu bar stays hidden until you choose otherwise: System Settings > Menu Bar (Control Center before macOS 26) > *Automatically hide and show the menu bar*.
 
