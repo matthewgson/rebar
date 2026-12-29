@@ -22,6 +22,7 @@ pub enum Act {
     BluetoothConfirm(bool),
     AllowBluetooth,
     AllowBanners,
+    HideMenuBar,
     Mute(Side, bool),
     Device(Side, u32),
     InputSource(String),
@@ -34,7 +35,7 @@ pub enum Act {
 impl Act {
     /// Whether the menu has done its job after this.
     pub fn closes(&self) -> bool {
-        matches!(self, Act::Run(_) | Act::Open(_) | Act::Copy(_) | Act::InputSource(_))
+        matches!(self, Act::Run(_) | Act::Open(_) | Act::Copy(_) | Act::InputSource(_) | Act::HideMenuBar)
     }
 }
 

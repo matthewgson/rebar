@@ -12,7 +12,7 @@ brew install --cask font-jetbrains-mono-nerd-font   # the icons are in it
 brew services start rebar                           # now, and at every login
 ```
 
-Then hide Apple's menu bar: System Settings > Menu Bar (Control Center before macOS 26) > *Automatically hide and show the menu bar* > *Always*. It still slides down when you push the pointer against the top of the screen.
+Rebar takes the place of Apple's menu bar and hides it when it starts. It still slides down when you push the pointer against the top of the screen. `hide_menu_bar = false` in the settings leaves it alone.
 
 Rebar asks for a permission only when you choose *Allow Rebar…* in a menu:
 
@@ -22,7 +22,7 @@ Rebar asks for a permission only when you choose *Allow Rebar…* in a menu:
 | Bluetooth | no device list |
 | Accessibility (in the clock's menu) | the bar covers the top of notifications |
 
-It sends nothing anywhere. To remove it: `brew services stop rebar && brew uninstall rebar`.
+It sends nothing anywhere. To remove it: `brew services stop rebar && brew uninstall rebar`. Apple's menu bar stays hidden until you choose otherwise: System Settings > Menu Bar (Control Center before macOS 26) > *Automatically hide and show the menu bar*.
 
 This is a first release, tested only on macOS 26. It needs Apple silicon and should run on macOS 14 or later; please report what you find.
 
@@ -68,7 +68,7 @@ macOS shows notifications where the bar is. If you allow it, Rebar keeps them ju
 
 ## Settings
 
-`~/.config/rebar/rebar.toml` needs only what differs from [the built-in settings](config/rebar.toml): the theme, colors, font, clock format, whether to move notifications, and which items go where. Then `rebar reload`. If there is a mistake in it, `rebar check-config` says where; until that is fixed, Rebar starts with the built-in settings.
+`~/.config/rebar/rebar.toml` needs only what differs from [the built-in settings](config/rebar.toml): the theme, colors, font, clock format, whether to move notifications and to hide Apple's menu bar, and which items go where. Then `rebar reload`. If there is a mistake in it, `rebar check-config` says where; until that is fixed, Rebar starts with the built-in settings.
 
 ```sh
 rebar theme            # list the themes

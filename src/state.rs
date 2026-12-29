@@ -40,6 +40,8 @@ pub struct State {
     pub clock: String,
     /// Banners come up under the bar until the user lets Rebar move them.
     pub covered: bool,
+    /// Apple's menu bar is under this one, though the settings want it hidden.
+    pub menu_bar: bool,
 }
 
 /// Made-up data, for pictures and tests.
@@ -96,5 +98,6 @@ pub fn demo() -> State {
         battery: Some(power::Battery { percent: 81, charging: false, plugged: true, full: false, minutes: None, watts: 0.0, adapter: Some(96), cycles: 143, health: Some(91), celsius: 30.6 }),
         clock: "Wed 23 Dec 18:33".into(),
         covered: false,
+        menu_bar: false,
     }
 }

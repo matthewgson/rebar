@@ -78,7 +78,7 @@ fn last(text: &str, t: &Theme, act: Act) -> [Row; 2] {
 /// The rows of an item's menu and the least width that suits them; nothing if it has no menu.
 pub fn rows(name: Name, s: &State, x: &Extra, h: &History, t: &Theme) -> Option<(Vec<Row>, f64)> {
     Some(match name {
-        Name::Apple => (apple(x, t), 200.0),
+        Name::Apple => (apple(s, x, t), 200.0),
         Name::Wifi => (wifi(s, x, t), 300.0),
         Name::Bluetooth => (bluetooth(s, x, t), 300.0),
         Name::Sound => (sound(&s.audio, t), 290.0),
@@ -93,7 +93,7 @@ pub fn rows(name: Name, s: &State, x: &Extra, h: &History, t: &Theme) -> Option<
     })
 }
 
-fn apple(x: &Extra, t: &Theme) -> Vec<Row> {
+fn apple(s: &State, x: &Extra, t: &Theme) -> Vec<Row> {
     // Shutting down goes through System Events, so apps can still ask to save. macOS no longer has a
     // command to lock; the screen saver locks because it is set to ask for the password at once.
     let all: [(&str, Act); 6] = [
@@ -105,6 +105,9 @@ fn apple(x: &Extra, t: &Theme) -> Vec<Row> {
         ("Shut Down", run(&["osascript", "-e", "tell application \"System Events\" to shut down"])),
     ];
     let mut r: Vec<Row> = all.into_iter().map(|(n, a)| Row::Item(item(n, t, Some(a)))).collect();
+    if s.menu_bar {
+        r.extend([Row::Line, Row::Item(item("Hide Apple's Menu Bar", t, Some(Act::HideMenuBar)))]);
+    }
     // At the end, so that folding it out does not move "Shut Down" to where the pointer is.
     let fold = if x.themes { icon::UNFOLDED } else { icon::RIGHT };
     r.extend([Row::Line, Row::Item(Item { color: t.dim, tail: Some((fold, t.dim)), ..item("Theme", t, Some(Act::Themes)) })]);
@@ -499,6 +502,15 @@ mod tests {
         let ticked = |r: &&Row| matches!(r, Row::Item(Item { icon: Some((icon::CHECK, _)), text, .. }) if text == "Nord");
         assert_eq!((all(&x).len(), all(&x)[folded..].iter().filter(ticked).count()), (folded + THEMES.len(), 1));
         assert_eq!(THEMES[0].title(), "Catppuccin Mocha");
+    }
+
+    #[test]
+    fn the_menu_bar_can_be_hidden() {
+        let mut s = crate::state::demo();
+        let offers = |s: &State| texts(Name::Apple, s, &demo()).iter().any(|t| t.starts_with("Hide Apple"));
+        assert!(!offers(&s));
+        s.menu_bar = true;
+        assert!(offers(&s));
     }
 
     #[test]

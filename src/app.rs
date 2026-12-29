@@ -9,7 +9,7 @@ use crate::menu::{self, Act, Menu};
 use crate::menus::{self, Extra, History};
 use crate::state::{self, Cloud, State};
 use crate::sys::audio::{self, Side};
-use crate::sys::{banners, bluetooth, cover, input, net, power, spaces, stats, wifi};
+use crate::sys::{banners, bluetooth, cover, input, menubar, net, power, spaces, stats, wifi};
 use crate::text::Fonts;
 use crate::theme::{MOVE, THEMES};
 use crate::window::{Mouse, ghost, pointer, screens};
@@ -39,6 +39,8 @@ pub enum Topic {
     Spaces,
     /// The window with the notification banners moved, or Rebar may move it now.
     Banners,
+    /// Apple's menu bar was hidden or brought back.
+    MenuBar,
 }
 
 #[derive(Debug)]
@@ -175,6 +177,7 @@ fn observer() -> Cf {
     says!(location, Topic::Wifi);
     says!(unkey, Topic::Keyboard);
     says!(spaces, Topic::Spaces);
+    says!(menubar, Topic::MenuBar);
     extern "C" fn trust(_: Id, _: Id, _: Id) {
         banners::news();
     }
@@ -203,6 +206,7 @@ fn observer() -> Cf {
         (c"spaces:", spaces as *const c_void, v),
         (c"trust:", trust as *const c_void, v),
         (c"unkey:", unkey as *const c_void, v),
+        (c"menubar:", menubar as *const c_void, v),
         (c"source:", source as *const c_void, v),
         (c"time:", time as *const c_void, v),
         (c"submit:", submit as *const c_void, v),
@@ -300,6 +304,7 @@ impl App {
             (c"media:", "com.spotify.client.PlaybackStateChanged"),
             (c"media:", "com.apple.Music.playerInfo"),
             (c"trust:", "com.apple.accessibility.api"),
+            (c"menubar:", menubar::CHANGED),
         ] {
             // Delivered at once, though Rebar is never the active app.
             msg!((); all, c"addObserver:selector:name:object:suspensionBehavior:", Id = o, Id = crate::ffi::sel(sel), Id = cfstr(name).id(), Id = NIL, usize = 4);
@@ -313,11 +318,12 @@ impl App {
         self.wifi = Some(wifi::start(o));
         bluetooth::start(o, false);
         wm::start();
+        self.hide_menu_bar();
         self.read_all();
     }
 
     fn read_all(&mut self) {
-        for t in [Topic::Front, Topic::Apps, Topic::Input, Topic::Audio, Topic::Power, Topic::Wifi, Topic::Net, Topic::Bluetooth, Topic::Banners] {
+        for t in [Topic::Front, Topic::Apps, Topic::Input, Topic::Audio, Topic::Power, Topic::Wifi, Topic::Net, Topic::Bluetooth, Topic::Banners, Topic::MenuBar] {
             self.read(t);
         }
         self.clock();
@@ -362,7 +368,15 @@ impl App {
                 s.covered = self.config.banners && !banners::allowed();
                 banners::settle(self.config.banners);
             }
-            Topic::Banners | Topic::Screens | Topic::Sleep | Topic::Wake | Topic::Keyboard | Topic::Spaces => {}
+            Topic::MenuBar if !self.demo => s.menu_bar = self.config.hide_menu_bar && menubar::shown(),
+            Topic::MenuBar | Topic::Banners | Topic::Screens | Topic::Sleep | Topic::Wake | Topic::Keyboard | Topic::Spaces => {}
+        }
+    }
+    /// Only at the start, and when the settings begin to ask for it: if the user brings the menu bar back
+    /// in between, that is what they want. A hidden copy leaves it to the real one.
+    fn hide_menu_bar(&self) {
+        if self.config.hide_menu_bar && !self.demo && !ghost() && menubar::shown() {
+            menubar::hide();
         }
     }
     fn ask_wifi(&self, a: wifi::Ask) {
@@ -916,6 +930,12 @@ impl App {
                 banners::ask();
                 open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
             }
+            Act::HideMenuBar => {
+                if !menubar::hide() {
+                    open_url(menubar::SETTINGS);
+                }
+                self.read(Topic::MenuBar);
+            }
             Act::Mute(side, on) => audio::set_muted(side, on),
             Act::Device(side, id) => audio::choose(side, id),
             Act::InputSource(id) => input::select(&id),
@@ -937,9 +957,13 @@ impl App {
         if c.font != self.config.font {
             self.fonts = Fonts::new(&c.font);
         }
-        self.config = c;
+        let before = std::mem::replace(&mut self.config, c);
         self.clock();
         self.read(Topic::Banners);
+        if !before.hide_menu_bar {
+            self.hide_menu_bar();
+        }
+        self.read(Topic::MenuBar);
     }
 
     /// What a click does to made-up data: it looks the same, and nothing on this Mac changes.
@@ -1082,6 +1106,7 @@ impl App {
         out.push(format!("sound: {:?}", s.audio));
         out.push(format!("battery: {:?}", s.battery));
         out.push(format!("banners: {}", if !self.config.banners { "left alone".into() } else if s.covered { "not allowed".into() } else { banners::now().map_or("no window".into(), |y| format!("{y} lower")) }));
+        out.push(format!("menu bar: {}", if menubar::shown() { "shown" } else { "hidden" }));
         out.push(format!("input: {:?}, app: {}, clouds: {:?}, media: {:?}", s.input, s.app, s.clouds, s.media));
         out.join("\n")
     }

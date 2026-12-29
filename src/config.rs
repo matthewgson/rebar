@@ -17,6 +17,8 @@ pub struct Config {
     pub clock: String,
     /// Keep notification banners below the bar.
     pub banners: bool,
+    /// Hide Apple's menu bar when Rebar starts.
+    pub hide_menu_bar: bool,
     pub left: Islands,
     pub center: Islands,
     pub right: Islands,
@@ -52,14 +54,14 @@ pub fn read(text: &str) -> Result<Config, String> {
         let v = theirs.get("layout").and_then(Value::table).and_then(of).or(ours.get("layout").and_then(Value::table).and_then(of));
         side(&v.ok_or(format!("layout.{k} is missing"))?).map_err(|e| format!("layout.{k}: {e}"))
     };
-    let banners = get("banners")?.bool().ok_or("'banners' has to be true or false")?;
+    let choice = |k: &str| get(k)?.bool().ok_or(format!("'{k}' has to be true or false"));
     let name = text("theme")?;
     let known = || THEMES.map(|t| t.name).join(", ");
     let mut theme = *THEMES.iter().find(|t| t.name == name).ok_or_else(|| format!("no theme '{name}'; there are {}", known()))?;
     if let Some(c) = theirs.get("colors") {
         recolor(&mut theme, c.table().ok_or("'colors' has to be a table")?)?;
     }
-    Ok(Config { theme, font: text("font")?, clock: text("clock")?, banners, left: islands("left")?, center: islands("center")?, right: islands("right")? })
+    Ok(Config { theme, font: text("font")?, clock: text("clock")?, banners: choice("banners")?, hide_menu_bar: choice("hide_menu_bar")?, left: islands("left")?, center: islands("center")?, right: islands("right")? })
 }
 
 fn side(v: &Value) -> Result<Islands, String> {

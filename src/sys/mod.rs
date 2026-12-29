@@ -6,6 +6,7 @@ pub mod banners;
 pub mod bluetooth;
 pub mod cover;
 pub mod input;
+pub mod menubar;
 pub mod net;
 pub mod power;
 pub mod spaces;

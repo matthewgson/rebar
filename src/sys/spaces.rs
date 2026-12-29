@@ -2,7 +2,7 @@
 //! one of its window server. Should it ever go away, the bar stays visible.
 
 use crate::ffi::{Cf, Id, class, field, items, msg, number, string};
-use std::ffi::{c_char, c_void};
+use std::ffi::{CStr, c_char, c_void};
 use std::sync::OnceLock;
 
 #[link(name = "ColorSync", kind = "framework")]
@@ -18,19 +18,25 @@ unsafe extern "C" {
 type Connection = unsafe extern "C" fn() -> i32;
 type Copy = unsafe extern "C" fn(i32) -> Id;
 
-fn server() -> Option<(Connection, Copy)> {
-    static S: OnceLock<Option<(Connection, Copy)>> = OnceLock::new();
-    *S.get_or_init(|| unsafe {
-        let lib = dlopen(c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight".as_ptr(), 1);
-        let (a, b) = (dlsym(lib, c"SLSMainConnectionID".as_ptr()), dlsym(lib, c"SLSCopyManagedDisplaySpaces".as_ptr()));
-        (!a.is_null() && !b.is_null()).then(|| (std::mem::transmute::<*mut c_void, Connection>(a), std::mem::transmute::<*mut c_void, Copy>(b)))
-    })
+/// One of the window server's private functions, if this macOS has it.
+pub fn function(name: &CStr) -> Option<*mut c_void> {
+    static LIB: OnceLock<usize> = OnceLock::new();
+    let lib = *LIB.get_or_init(|| unsafe { dlopen(c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight".as_ptr(), 1) } as usize);
+    let f = unsafe { dlsym(lib as *mut c_void, name.as_ptr()) };
+    (lib != 0 && !f.is_null()).then_some(f)
+}
+/// What those functions want to know first: who asks.
+pub fn connection() -> Option<i32> {
+    function(c"SLSMainConnectionID").map(|f| unsafe { std::mem::transmute::<*mut c_void, Connection>(f)() })
+}
+fn spaces() -> Option<Cf> {
+    let (c, copy) = (connection()?, function(c"SLSCopyManagedDisplaySpaces")?);
+    Cf::own(unsafe { std::mem::transmute::<*mut c_void, Copy>(copy)(c) })
 }
 
 /// Of the given displays, those that show a full-screen Space now.
 pub fn full(displays: &[u32]) -> Vec<u32> {
-    let Some((connection, copy)) = server() else { return vec![] };
-    let Some(all) = Cf::own(unsafe { copy(connection()) }) else { return vec![] };
+    let Some(all) = spaces() else { return vec![] };
     let current: Vec<(String, i64)> = items(all.id())
         .into_iter()
         .filter_map(|d| {
@@ -76,8 +82,7 @@ mod tests {
 
     #[test]
     fn macos_still_answers() {
-        let (connection, copy) = server().expect("the private functions");
-        let all = Cf::own(unsafe { copy(connection()) }).unwrap();
+        let all = spaces().expect("the private functions");
         let names: Vec<String> = items(all.id()).into_iter().filter_map(|d| string(field(d, "Display Identifier"))).collect();
         let displays: Vec<u32> = crate::window::screens().iter().map(|s| s.id).collect();
         assert!(names.iter().any(|n| n == "Main") || displays.iter().all(|d| names.contains(&uuid(*d).unwrap())), "{names:?} {displays:?}");
