@@ -570,7 +570,12 @@ impl App {
             Event::Bluetooth(r) => self.bluetooth_reply(r),
             Event::Media { playing, title, artist, app } => {
                 let label = if artist.is_empty() { title } else { format!("{title} - {artist}") };
-                self.state.media = (playing && !label.is_empty()).then(|| (label, app.into()));
+                if playing && !label.is_empty() {
+                    self.state.media = Some((label, app.into()));
+                } else if self.state.media.as_ref().is_some_and(|m| m.1 == app) {
+                    // Not when the other player stops, or is only opened.
+                    self.state.media = None;
+                }
             }
             Event::Cli { args, reply } => {
                 let r = self.command(&args);
