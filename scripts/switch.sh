@@ -31,6 +31,7 @@ case ${1:-} in
     "$rebar" check-config
     stop_rebar
     brew services stop sketchybar >/dev/null 2>&1 || true
+    mkdir -p "$(dirname "$agent")"
     cat > "$agent" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
