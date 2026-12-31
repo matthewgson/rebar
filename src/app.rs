@@ -76,12 +76,14 @@ pub fn post(e: Event) {
         s.poke();
     }
 }
-/// Report a change, unless the same one is still waiting: they come in bursts.
+/// Report a change once, however often it is said before its turn comes: changes come in bursts.
 pub fn changed(t: Topic) {
-    let waits = QUEUE.lock().expect("not poisoned").iter().any(|e| matches!(e, Event::Changed(w) if *w == t));
-    if !waits {
-        post(Event::Changed(t));
-    }
+    forget(&mut QUEUE.lock().expect("not poisoned"), t);
+    post(Event::Changed(t));
+}
+/// The last word counts: of wake, sleep and wake again, sleep must not be what remains.
+fn forget(q: &mut VecDeque<Event>, t: Topic) {
+    q.retain(|e| !matches!(e, Event::Changed(w) if *w == t));
 }
 
 thread_local! {
@@ -1165,6 +1167,17 @@ mod tests {
     #[test]
     fn urls() {
         assert_eq!(file_url("/Volumes/A 8TB/50% #1"), "file:///Volumes/A%208TB/50%25%20%231/");
+    }
+
+    #[test]
+    fn the_last_news_counts() {
+        let mut q = VecDeque::new();
+        for t in [Topic::Wake, Topic::Sleep, Topic::Audio, Topic::Wake] {
+            forget(&mut q, t);
+            q.push_back(Event::Changed(t));
+        }
+        let left: Vec<Topic> = q.iter().filter_map(|e| if let Event::Changed(t) = e { Some(*t) } else { None }).collect();
+        assert_eq!(left, [Topic::Sleep, Topic::Audio, Topic::Wake]);
     }
 
     #[test]
