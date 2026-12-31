@@ -3,7 +3,8 @@
 use crate::look::Name;
 use crate::theme::{THEMES, Theme};
 use crate::toml::{self, Table, Value};
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
 pub const BUILT_IN: &str = include_str!("../config/rebar.toml");
 
@@ -34,7 +35,7 @@ pub fn path() -> PathBuf {
 pub fn load() -> Result<Config, String> {
     match std::fs::read_to_string(path()) {
         Ok(t) => read(&t).map_err(|e| format!("{}: {e}", path().display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => read(BUILT_IN),
+        Err(e) if e.kind() == ErrorKind::NotFound => read(BUILT_IN),
         Err(e) => Err(format!("{}: {e}", path().display())),
     }
 }
@@ -98,15 +99,36 @@ fn recolor(t: &mut Theme, set: &Table) -> Result<(), String> {
 
 /// Put another theme into the settings file, leaving the rest of it alone.
 pub fn set_theme(name: &str) -> Result<(), String> {
-    let (p, line) = (path(), format!("theme = '{name}'"));
-    let old = std::fs::read_to_string(&p).unwrap_or_else(|_| BUILT_IN.into());
-    let new = with_theme(&old, &line);
-    read(&new)?;
-    let write = || {
-        std::fs::create_dir_all(p.parent().unwrap_or(&p))?;
-        std::fs::write(&p, &new)
+    put_theme(&path(), name)
+}
+
+fn put_theme(p: &Path, name: &str) -> Result<(), String> {
+    let fail = |e: std::io::Error| format!("{}: {e}", p.display());
+    let old = match std::fs::read_to_string(p) {
+        Ok(t) => t,
+        Err(e) if e.kind() == ErrorKind::NotFound => BUILT_IN.into(),
+        // There are settings, though they cannot be read: not to be written over.
+        Err(e) => return Err(fail(e)),
     };
-    write().map_err(|e| format!("{}: {e}", p.display()))
+    let new = with_theme(&old, &format!("theme = '{name}'"));
+    read(&new)?;
+    replace(p, &new).map_err(fail)
+}
+
+/// The old file stays until the new one is complete, so a full disk does not cost the settings. If the
+/// file is a link, as people have who keep their settings elsewhere, what it leads to is replaced.
+fn replace(p: &Path, text: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(p.parent().unwrap_or(p))?;
+    let p = std::fs::canonicalize(p).unwrap_or(p.into());
+    let part = p.with_extension(format!("{}.part", std::process::id()));
+    let write = || {
+        std::fs::write(&part, text)?;
+        if let Ok(m) = std::fs::metadata(&p) {
+            std::fs::set_permissions(&part, m.permissions())?;
+        }
+        std::fs::rename(&part, &p)
+    };
+    write().inspect_err(|_| drop(std::fs::remove_file(&part)))
 }
 
 fn with_theme(old: &str, line: &str) -> String {
@@ -148,5 +170,27 @@ mod tests {
     fn changes_only_the_theme() {
         assert_eq!(with_theme("# a\n theme= 'x' # b\nfont = 'y'\n", "theme = 'z'"), "# a\ntheme = 'z'\nfont = 'y'\n");
         assert_eq!(with_theme("font = 'y'\n", "theme = 'z'"), "theme = 'z'\nfont = 'y'\n");
+    }
+
+    #[test]
+    fn the_settings_file_is_not_lost() {
+        let d = std::env::temp_dir().join(format!("rebar-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (file, link) = (d.join("real.toml"), d.join("rebar.toml"));
+        // Not UTF-8, as an old editor writes it.
+        std::fs::write(&file, b"# caf\xe9\nfont = 'Menlo'\n").unwrap();
+        assert!(put_theme(&file, "nord").is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), b"# caf\xe9\nfont = 'Menlo'\n");
+        // A link stays one.
+        std::fs::write(&file, "font = 'Menlo'\n").unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        put_theme(&link, "nord").unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "theme = 'nord'\nfont = 'Menlo'\n");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2, "nothing is left behind");
+        // Without a file, the built-in settings are written.
+        put_theme(&d.join("new/rebar.toml"), "nord").unwrap();
+        assert!(std::fs::read_to_string(d.join("new/rebar.toml")).unwrap().contains("theme = 'nord'\n"));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }
