@@ -67,13 +67,14 @@ impl Meter {
         let all: u64 = d.iter().sum::<u64>().max(1);
         let m = self.memory();
         Load {
-            cpu: ((all - d[2]) * 100 / all) as u32,
+            // Asked again too soon, the counters are the same: that is no load, not a full one.
+            cpu: if d.iter().all(|d| *d == 0) { 0 } else { ((all - d[2]) * 100 / all) as u32 },
             ram: ((m.active + m.wired + m.compressed) * 100.0 / m.total.max(1.0)) as u32,
             net: interface.and_then(|i| self.rate(i)),
         }
     }
     fn rate(&mut self, interface: &str) -> Option<(f64, f64)> {
-        let now = (interface.to_string(), counters(interface)?, Instant::now());
+        let now = (interface.to_string(), counters(interface, 512)?, Instant::now());
         let old = self.bytes.replace(now.clone()).filter(|o| o.0 == now.0);
         let Some(old) = old else { return Some((0.0, 0.0)) };
         let secs = (now.2 - old.2).as_secs_f64().max(0.1);
@@ -100,13 +101,14 @@ fn growth(old: u64, new: u64) -> u64 {
     if d < 1 << 31 { d.into() } else { 0 }
 }
 
-/// Bytes in and out of an interface since it came up, modulo 4 GB.
-fn counters(interface: &str) -> Option<[u64; 2]> {
+/// Bytes in and out of an interface since it came up, modulo 4 GB. The answer also has every address and
+/// multicast group of the interface, some 200 bytes for each IPv6 address, and comes whole or not at all.
+fn counters(interface: &str, room: usize) -> Option<[u64; 2]> {
     let index = unsafe { if_nametoindex(CString::new(interface).ok()?.as_ptr()) };
     let name = [4, 17, 0, 0, 6, index as i32]; // NET_RT_IFLIST2 for one interface
-    let (mut buf, mut len) = ([0u64; 256], 2048);
+    let (mut buf, mut len) = (vec![0u64; room], room * 8);
     if index == 0 || unsafe { sysctl(name.as_ptr(), 6, buf.as_mut_ptr().cast(), &mut len, null_mut(), 0) } != 0 {
-        return None;
+        return if index == 0 || room > 1 << 16 { None } else { counters(interface, room * 4) };
     }
     // An if_msghdr2; its if_data64 has the byte counts 96 and 104 bytes into the message.
     let kind = (buf[0] >> 24) as u8;
@@ -184,11 +186,12 @@ pub fn running(names: &[&str]) -> Option<i32> {
     })
 }
 
-/// "0K", "223K", "1.2M": never more than four characters below a gigabyte.
+/// "0K", "223K", "1.2M", "12M": never more than four characters below a gigabyte, for which the bar has room.
 pub fn rate(b: f64) -> String {
-    if b >= 1048576.0 * 100.0 {
+    // By what is left after rounding.
+    if b >= 1048576.0 * 9.95 {
         format!("{:.0}M", b / 1048576.0)
-    } else if b >= 1048576.0 {
+    } else if b >= 1024.0 * 999.5 {
         format!("{:.1}M", b / 1048576.0)
     } else {
         format!("{:.0}K", b / 1024.0)
@@ -205,6 +208,8 @@ mod tests {
     #[test]
     fn rates_stay_short() {
         assert_eq!([0.0, 500.0, 228_000.0, 1_300_000.0, 150e6].map(rate), ["0K", "0K", "223K", "1.2M", "143M"]);
+        assert_eq!([999.4, 999.6, 1023.6, 9.94 * 1024.0, 9.96 * 1024.0, 99.97 * 1024.0].map(|k| rate(k * 1024.0)), ["999K", "1.0M", "1.0M", "9.9M", "10M", "100M"]);
+        assert!((0..100_000).all(|i| rate(f64::from(i) * 1e4).len() <= 4));
     }
 
     /// The offsets above are for this kernel's structures: compare with what the system tools say.
@@ -232,10 +237,23 @@ mod tests {
         let net = std::process::Command::new("/usr/sbin/netstat").args(["-ibn", "-I", "en0"]).output().unwrap();
         let net = String::from_utf8_lossy(&net.stdout).into_owned();
         let f: Vec<u64> = net.lines().nth(1).unwrap().split_whitespace().filter_map(|w| w.parse().ok()).collect();
-        let [rx, tx] = counters("en0").unwrap();
+        let [rx, tx] = counters("en0", 512).unwrap();
         // Columns after the text ones: Mtu, Ipkts, Ierrs, Ibytes, Opkts, Oerrs, Obytes, Coll.
+        assert!(counters("en0", 16).is_some() && counters("lo0", 16).is_some() && counters("rebar0", 16).is_none(), "however long the answer is");
         let near = |a: u64, b: u64| growth(a, b).max(growth(b, a)) < 50_000_000;
         assert!(near(rx, f[f.len() - 5]) && near(tx, f[f.len() - 2]), "{rx} {tx} {net}");
+    }
+
+    #[test]
+    fn no_time_is_no_load() {
+        let mut m = Meter::new();
+        let next = |_| {
+            let before = m.ticks;
+            (m.sample(None).cpu, m.ticks == before)
+        };
+        // Two readings are the same before long.
+        let (cpu, _) = (0..1000).map(next).find(|n| n.1).expect("the same reading twice");
+        assert_eq!(cpu, 0);
     }
 
     #[test]
