@@ -34,7 +34,11 @@ fn now() -> Tm {
 }
 
 pub fn format(f: &str) -> String {
-    let (mut b, t) = ([0u8; 256], now());
+    text(f, now())
+}
+
+fn text(f: &str, t: Tm) -> String {
+    let mut b = [0u8; 256];
     let Ok(f) = CString::new(f) else { return String::new() };
     let n = unsafe { strftime(b.as_mut_ptr().cast(), b.len(), f.as_ptr(), &t) };
     String::from_utf8_lossy(&b[..n]).into_owned()
@@ -43,8 +47,14 @@ pub fn format(f: &str) -> String {
 /// Seconds until the text changes: to the next minute, or the next second if it shows those.
 pub fn next(f: &str) -> f64 {
     let part = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| f64::from(d.subsec_nanos()) / 1e9);
-    let shows_seconds = ["%S", "%T", "%s", "%c", "%r", "%X"].iter().any(|s| f.contains(s));
-    if shows_seconds { 1.0 - part } else { f64::from(60 - now().sec.min(59)) - part }
+    if shows_seconds(f) { 1.0 - part } else { f64::from(60 - now().sec.min(59)) - part }
+}
+
+/// Many formats do: %S, %-S, %T, %s, %c, %+ and more. So it is tried out.
+fn shows_seconds(f: &str) -> bool {
+    let t = now();
+    let at = |sec| text(f, Tm { sec, ..t });
+    at(1) != at(2)
 }
 
 pub struct Month {
@@ -106,5 +116,7 @@ mod tests {
     fn formats() {
         assert_eq!(format("%%").as_str(), "%");
         assert!((0.0..=60.0).contains(&next("%H:%M")) && next("%H:%M:%S") <= 1.0);
+        assert!(["%S", "%-S", "%T", "%s", "%c", "%r", "%X", "%+", "%OS"].iter().all(|f| shows_seconds(f)));
+        assert!(!["%a %d %b %H:%M", "%I:%M %p", "100%%S", "%R", ""].iter().any(|f| shows_seconds(f)));
     }
 }
