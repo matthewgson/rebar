@@ -76,6 +76,8 @@ thread_local! {
 struct Keep {
     observer: usize,
     central: Option<Cf>,
+    /// New connections are reported.
+    told: bool,
     inquiry: Option<Cf>,
     /// Low Energy devices from the search: address, device, kind.
     near: Vec<(String, Cf, Kind)>,
@@ -98,14 +100,14 @@ pub fn start(observer: Id, ask: bool) {
     KEEP.with_borrow_mut(|k| {
         k.observer = observer as usize;
         let a = access();
-        if k.central.is_some() || !(a == Access::Allowed || ask && a == Access::Unasked) {
-            return;
+        if k.central.is_none() && (a == Access::Allowed || ask && a == Access::Unasked) {
+            // Core Bluetooth asks for permission and reports when Bluetooth is turned on or off.
+            let c = msg!(Id; class(c"CBCentralManager"), c"alloc");
+            k.central = Cf::own(msg!(Id; c, c"initWithDelegate:queue:", Id = observer, Id = NIL));
         }
-        // Core Bluetooth asks for permission and reports when Bluetooth is turned on or off.
-        let c = msg!(Id; class(c"CBCentralManager"), c"alloc");
-        k.central = Cf::own(msg!(Id; c, c"initWithDelegate:queue:", Id = observer, Id = NIL));
-        if a == Access::Allowed {
-            msg!(Id; class(c"IOBluetoothDevice"), c"registerForConnectNotifications:selector:", Id = observer, Id = sel(c"deviceConnected:device:"));
+        // If it had to ask, the answer comes later, and with it the next call.
+        if a == Access::Allowed && !k.told {
+            k.told = !msg!(Id; class(c"IOBluetoothDevice"), c"registerForConnectNotifications:selector:", Id = observer, Id = sel(c"deviceConnected:device:")).is_null();
         }
     });
 }
