@@ -700,7 +700,8 @@ impl App {
         if let Some(c) = self.clicks.take() {
             msg!((); class(c"NSEvent"), c"removeMonitor:", Id = c.id());
         }
-        if self.extra.searching {
+        // What a search has found is not there for long.
+        if self.extra.searching || !self.state.bluetooth.nearby.is_empty() {
             self.extra.searching = false;
             bluetooth::search(false);
             self.state.bluetooth.nearby.clear();
