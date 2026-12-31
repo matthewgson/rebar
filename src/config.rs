@@ -48,6 +48,14 @@ pub fn read(text: &str) -> Result<Config, String> {
             return Err(format!("there is no setting '{k}'"));
         }
     }
+    // Whatever follows [layout] belongs to it, so a setting added at the end of the file lands there.
+    if let Some(l) = theirs.get("layout") {
+        for (k, _) in &l.table().ok_or("'layout' has to be a table")?.0 {
+            if !["left", "center", "right"].contains(&k.as_str()) {
+                return Err(format!("there is no setting '{k}' in [layout]; it has left, center and right"));
+            }
+        }
+    }
     let get = |k: &str| theirs.get(k).or(ours.get(k)).ok_or(format!("'{k}' is missing"));
     let text = |k: &str| get(k)?.str().map(String::from).ok_or(format!("'{k}' has to be text"));
     let islands = |k: &str| {
@@ -161,7 +169,7 @@ mod tests {
 
     #[test]
     fn mistakes_are_named() {
-        for (t, says) in [("theme = 'x'", "nord"), ("them = 'nord'", "them"), ("layout.left = ['clock']", "inside a list"), ("layout.left = [['clok']]", "clok"), ("colors.accent = 'blue'", "#89b4fa"), ("banners = 18", "true or false")] {
+        for (t, says) in [("theme = 'x'", "nord"), ("them = 'nord'", "them"), ("layout.left = ['clock']", "inside a list"), ("layout.left = [['clok']]", "clok"), ("colors.accent = 'blue'", "#89b4fa"), ("banners = 18", "true or false"), ("[layout]\nright = [['clock']]\nbanners = false", "'banners' in [layout]"), ("[layout]\ncentre = []", "centre"), ("layout = 5", "table")] {
             assert!(read(t).unwrap_err().contains(says), "{t}: {}", read(t).unwrap_err());
         }
     }
