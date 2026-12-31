@@ -125,7 +125,11 @@ fn panel_class() -> Id {
         1
     }
     extern "C" fn key(_: Id, _: Id, e: Id) {
-        let text = crate::ffi::string(msg!(Id; e, c"charactersIgnoringModifiers")).unwrap_or_default();
+        let mut text = crate::ffi::string(msg!(Id; e, c"charactersIgnoringModifiers")).unwrap_or_default();
+        if !text.is_ascii() {
+            // Where j types ㅓ or о, it is still j together with ⌘.
+            text = crate::ffi::string(msg!(Id; e, c"charactersByApplyingModifiers:", usize = 1 << 20)).unwrap_or(text);
+        }
         post(Event::Key { code: msg!(u16; e, c"keyCode"), text });
     }
     extern "C" fn cancel(_: Id, _: Id, _: Id) {
