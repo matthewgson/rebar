@@ -962,10 +962,13 @@ impl App {
     }
 
     fn adopt(&mut self, c: Config) {
-        if c.font != self.config.font {
-            self.fonts = Fonts::new(&c.font);
-        }
         let before = std::mem::replace(&mut self.config, c);
+        if before.font != self.config.font {
+            self.fonts = Fonts::new(&self.config.font);
+            // Bars redraw a word only when it changes: new ones, or most of them keep the old font.
+            self.bars.clear();
+            self.screens();
+        }
         self.clock();
         self.read(Topic::Banners);
         if !before.hide_menu_bar {
