@@ -587,7 +587,12 @@ impl App {
                 // A network without a name means that macOS keeps them all to itself.
                 let withheld = if l.joined { l.ssid.is_none() } else { x.withheld };
                 let allowed = std::mem::replace(&mut x.withheld, withheld) && !withheld;
+                let other = self.state.wifi.interface != l.interface;
                 self.state.wifi = l;
+                // The address was read before it was known which interface has the Wi-Fi.
+                if other {
+                    self.read(Topic::Net);
+                }
                 if allowed && matches!(self.open, Some((Name::Wifi, _))) {
                     self.ask_wifi(wifi::Ask::Scan);
                 }
