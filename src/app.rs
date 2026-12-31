@@ -4,6 +4,7 @@
 use crate::bar::Bar;
 use crate::config::{self, Config};
 use crate::ffi::{Cf, Id, NIL, Point, Rect, Signal, Timer, animate, block, cfstr, class, msg, name, new, pooled, string, subclass};
+use crate::json::Json;
 use crate::look::{Name, Part, layout};
 use crate::menu::{self, Act, Menu};
 use crate::menus::{self, Extra, History};
@@ -1154,9 +1155,7 @@ fn folder(c: Cloud) -> Option<String> {
     let home = std::env::var("HOME").ok()?;
     let start = match c {
         Cloud::Dropbox => {
-            let info = std::fs::read_to_string(format!("{home}/.dropbox/info.json")).ok()?;
-            let path = info.split_once("\"path\"")?.1.split('"').nth(1)?;
-            return Some(path.into());
+            return dropbox(&std::fs::read_to_string(format!("{home}/.dropbox/info.json")).ok()?);
         }
         Cloud::Google => "GoogleDrive-",
         Cloud::OneDrive => "OneDrive-",
@@ -1165,6 +1164,11 @@ fn folder(c: Cloud) -> Option<String> {
     let mut all: Vec<String> = std::fs::read_dir(&dir).ok()?.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.starts_with(start)).collect();
     all.sort();
     all.first().map(|n| format!("{dir}/{n}"))
+}
+
+/// The folder of the first account. Letters beyond ASCII are escaped in there.
+fn dropbox(info: &str) -> Option<String> {
+    if let Json::Map(accounts) = Json::parse(info)? { accounts.iter().find_map(|a| a.1.text("path")) } else { None }
 }
 
 fn file_url(path: &str) -> String {
@@ -1181,6 +1185,13 @@ mod tests {
     #[test]
     fn urls() {
         assert_eq!(file_url("/Volumes/A 8TB/50% #1"), "file:///Volumes/A%208TB/50%25%20%231/");
+    }
+
+    #[test]
+    fn the_folder_of_dropbox() {
+        let info = r#"{"personal": {"host": 7, "path": "/Users/me/B\u00fccher/Dropbox", "is_team": false}, "business": {"path": "/x"}}"#;
+        assert_eq!(dropbox(info).as_deref(), Some("/Users/me/Bücher/Dropbox"));
+        assert!(dropbox("{}").is_none() && dropbox("").is_none());
     }
 
     #[test]
