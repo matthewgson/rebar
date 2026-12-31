@@ -1048,7 +1048,7 @@ impl App {
             ["menu", n] => {
                 let name = Name::parse(n).ok_or(format!("no item '{n}'"))?;
                 let p = pointer();
-                let bar = self.bars.iter().position(|b| b.screen.frame.has(p)).unwrap_or(0);
+                let bar = self.bars.iter().position(|b| b.screen.holds(p)).unwrap_or(0);
                 if self.open == Some((name, bar)) {
                     self.close();
                     return Ok(String::new());

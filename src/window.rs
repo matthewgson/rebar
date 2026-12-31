@@ -28,6 +28,15 @@ pub struct Screen {
     pub id: u32,
 }
 
+impl Screen {
+    /// Whether the pointer is on it. In AppKit's coordinates its very top is at `y + h`, and `y` belongs to the
+    /// display below.
+    pub fn holds(&self, p: Point) -> bool {
+        let f = self.frame;
+        p.x >= f.x && p.x < f.right() && p.y > f.y && p.y <= f.y + f.h
+    }
+}
+
 pub fn screens() -> Vec<Screen> {
     let one = |s: Id| {
         let frame = msg!(Rect; s, c"frame");
@@ -259,5 +268,18 @@ impl Drop for Field {
     fn drop(&mut self) {
         msg!(u8; self.1.id(), c"makeFirstResponder:", Id = NIL);
         msg!((); self.0.id(), c"removeFromSuperview");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pointer_at_the_top_edge() {
+        let on = |y| Screen { frame: Rect::new(0.0, y, 1920.0, 1080.0), scale: 2.0, notch: None, id: 1 };
+        let (low, high) = (on(0.0), on(1080.0));
+        let holds = |y| (low.holds(Point { x: 5.0, y }), high.holds(Point { x: 5.0, y }));
+        assert_eq!((holds(1.0), holds(1080.0), holds(1081.0), holds(2160.0)), ((true, false), (true, false), (false, true), (false, true)));
     }
 }
