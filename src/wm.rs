@@ -149,7 +149,11 @@ impl Link {
     fn state(&mut self) -> Result<State> {
         let all = self.ask(&["list-workspaces", "--all", "--format", "%{workspace}|%{monitor-appkit-nsscreen-screens-id}|%{workspace-is-visible}|%{workspace-is-focused}"])?;
         let used = self.ask(&["list-workspaces", "--monitor", "all", "--empty", "no"])?;
-        let mode = self.ask(&["list-modes", "--current"]).unwrap_or_default().trim().to_string();
+        // One that does not know modes says so. Without an answer, a late one would be taken for that to the next question.
+        let mode = match self.ask(&["list-modes", "--current"]) {
+            Err(e) if e.kind() != ErrorKind::Other => return Err(e),
+            m => m.unwrap_or_default().trim().to_string(),
+        };
         let mut st = State { mode, ..State::default() };
         for l in all.lines() {
             // From the right, in case a name has a bar in it.
@@ -361,6 +365,8 @@ mod tests {
                             },
                             ["list-workspaces", "--all", ..] => ok("9|2|true|false\n10|1|false|false\nQ|1|true|true\nR|1|false|false"),
                             ["list-workspaces", ..] => ok(windows),
+                            ["list-modes", ..] if windows.contains("no modes") => r#"{"exitCode":2,"stdout":"","stderr":"what?"}"#.into(),
+                            ["list-modes", ..] if windows.contains("hangs up") => return None,
                             ["list-modes", ..] => ok("main"),
                             ["list-windows", ..] => ok("41\n42"),
                             ["config", ..] => ok(if windows.contains("bound") { r#"{"main":{"binding":{"alt-0":["workspace 10","mode main"]}}}"# } else { r#"{"main":{"binding":{"alt-1":"workspace 1","alt-0":"move-node-to-workspace 10"}}}"# }),
@@ -420,6 +426,18 @@ mod tests {
         assert_eq!((a.focused.as_str(), a.mode.as_str(), f.as_str()), ("Q", "main", "R"));
         assert_eq!(a.spaces[0], Space { name: "9".into(), monitor: Monitor::Nth(2), visible: true, occupied: false });
         assert_eq!(a.on(0).map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Q", "R"]);
+    }
+
+    #[test]
+    fn no_answer_is_not_no_mode() {
+        let ask = |name, windows| {
+            let (path, _) = fake(name, &[], windows);
+            let st = Link::open(&path).unwrap().state();
+            let _ = std::fs::remove_file(path);
+            st
+        };
+        assert!(ask("old", "Q\nno modes").is_ok_and(|s| s.mode.is_empty() && s.focused == "Q"));
+        assert!(ask("silent", "Q\nhangs up").is_err());
     }
 
     #[test]
